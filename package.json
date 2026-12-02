@@ -1,0 +1,18 @@
+{
+  "name": "ebo-upgrade-validator",
+  "version": "1.0.0",
+  "description": "Compare a Building Operation backup (.xbk) from before an upgrade with one from after it, in the browser, and export an Excel validation report.",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "vendor": "node tools/vendor.mjs",
+    "validate": "node tools/cli.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "exceljs": "4.4.0",
+    "jszip": "3.10.1",
+    "sql.js": "1.10.3"
+  }
+}

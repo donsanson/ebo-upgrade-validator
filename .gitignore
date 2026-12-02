@@ -1,0 +1,7 @@
+node_modules/
+.local-test/
+.claude/
+*.xbk
+*.db
+*.xlsx
+reports/
