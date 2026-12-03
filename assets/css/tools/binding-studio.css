@@ -1,0 +1,365 @@
+/* Binding Studio. Signature: the binding ledger, each row "source → destination"
+   with the exact <Reference> in the drawer; status counters are the filters. */
+
+.bs-root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-5);
+}
+.bs-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-6);
+  scroll-margin-top: 5rem;
+}
+.bs-stack {
+  display: grid;
+  gap: var(--s-4);
+}
+.bs-note {
+  max-width: 90ch;
+}
+
+/* ---------- step bar ---------- */
+.bs-steps ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-2);
+  counter-reset: step;
+}
+.bs-step {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-700);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+.bs-step:hover:not(:disabled) {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+}
+.bs-step:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.bs-step:disabled {
+  cursor: not-allowed;
+  color: var(--ink-400);
+  background: var(--surface-sunken);
+}
+.bs-step[aria-current="step"] {
+  border-color: var(--brand-700);
+  background: var(--brand-50);
+  color: var(--brand-800);
+}
+.bs-step-n {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  font-size: var(--text-xs);
+}
+.bs-step[aria-current="step"] .bs-step-n {
+  background: var(--brand-700);
+  border-color: var(--brand-700);
+  color: #fff;
+}
+
+.bs-statusline {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 1.5rem;
+}
+.bs-statusline .progress {
+  flex: 0 0 8rem;
+}
+.bs-status {
+  color: var(--ink-500);
+  font-size: var(--text-sm);
+}
+
+/* ---------- inputs ---------- */
+.bs-drop {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-1);
+  padding: var(--s-6);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-sunken);
+  text-align: center;
+  color: var(--ink-500);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+.bs-drop:hover,
+.bs-drop.is-over {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+}
+.bs-drop:focus-within {
+  border-color: var(--brand-500);
+  box-shadow: var(--focus);
+}
+.bs-drop .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--brand-500);
+}
+.bs-drop strong {
+  color: var(--ink-900);
+}
+.bs-drop small {
+  max-width: 60ch;
+  font-size: var(--text-sm);
+}
+.bs-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-weight: 600;
+}
+.bs-file + small {
+  display: block;
+}
+.bs-file .icon {
+  color: var(--brand-500);
+}
+
+.bs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3) var(--s-4);
+}
+.bs-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: var(--s-3);
+}
+.bs-field {
+  display: grid;
+  gap: var(--s-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-700);
+}
+.bs-field .input,
+.bs-field .select {
+  width: 100%;
+  font-weight: 400;
+}
+.bs-details summary {
+  cursor: pointer;
+  color: var(--brand-700);
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+.bs-actions,
+.bs-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  justify-content: flex-end;
+}
+.bs-next .spacer {
+  flex: 1;
+}
+.bs-row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* ---------- tones ---------- */
+.bs-tone-ok {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.bs-tone-info {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+.bs-tone-warn {
+  background: var(--site-bg);
+  color: var(--site-fg);
+}
+.bs-tone-error {
+  background: var(--nok-bg);
+  color: var(--nok-fg);
+}
+.bs-tone-neutral {
+  background: var(--na-bg);
+  color: var(--na-fg);
+}
+.alert.bs-ok {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+/* Status counters double as filters. */
+.bs-counters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.bs-counter {
+  display: grid;
+  min-width: 8.5rem;
+  padding: var(--s-2) var(--s-3);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.bs-counter b {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+}
+.bs-counter span {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.bs-counter:hover {
+  border-color: currentColor;
+}
+.bs-counter[aria-pressed="true"] {
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.bs-counter:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* ---------- tables ---------- */
+table.data.bs-static tbody tr {
+  cursor: default;
+}
+table.data.bs-static tbody tr:hover td {
+  background-image: none;
+}
+.bs-path {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.bs-ledger td {
+  vertical-align: middle;
+}
+.bs-ledger td:nth-child(3),
+.bs-ledger td:nth-child(5) {
+  min-width: 14rem;
+}
+.bs-arrow {
+  width: 1.5rem;
+  color: var(--brand-500);
+}
+.bs-include {
+  width: 4.5rem;
+}
+.bs-include .check {
+  padding: 0;
+}
+.bs-ledger tr[aria-selected="true"] td {
+  background: var(--brand-50);
+}
+.bs-checked th[scope="row"] {
+  text-align: left;
+  color: var(--ink-700);
+}
+
+/* ---------- diff and details ---------- */
+.bs-diff {
+  margin: 0;
+  max-height: 24rem;
+  overflow: auto;
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* One block per line, so line breaks never depend on template whitespace. */
+.bs-diff span {
+  display: block;
+  min-height: 1.5em;
+}
+.bs-diff .add {
+  display: block;
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.bs-diff .del {
+  display: block;
+  background: var(--nok-bg);
+  color: var(--nok-fg);
+}
+.bs-diff .hunk {
+  color: var(--info-fg);
+}
+.bs-detail {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: var(--s-2) var(--s-4);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.bs-detail dt {
+  color: var(--ink-500);
+  font-weight: 600;
+}
+.bs-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.bs-ref {
+  display: block;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--radius-sm);
+  background: var(--after-bg);
+  color: var(--after-fg);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .bs-steps ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bs-grid,
+  .bs-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bs-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.bs-nowrap {
+  white-space: nowrap;
+}

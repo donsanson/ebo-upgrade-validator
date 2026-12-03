@@ -40,3 +40,9 @@ export async function getExcelJS() {
   await loadScript("vendor/exceljs.min.js");
   return window.ExcelJS;
 }
+
+/** JSZip (already loaded for backups; loaded here when a tool only writes ZIPs). */
+export async function getJSZip() {
+  await loadScript("vendor/jszip.min.js");
+  return window.JSZip;
+}

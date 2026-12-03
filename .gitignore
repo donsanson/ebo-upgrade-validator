@@ -5,3 +5,4 @@ node_modules/
 *.db
 *.xlsx
 reports/
+context/local.md

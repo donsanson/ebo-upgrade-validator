@@ -1,0 +1,732 @@
+// Binding Studio step views: pure renderers from (state, ui) to markup.
+// Interaction is wired in view.js through data-action / data-field attributes.
+
+import { html, fmtInt, fmtMB } from "../../core/dom.js";
+import { icon } from "../../core/icons.js";
+import { pathText } from "./domain.js";
+import { SCENARIOS } from "./planner.js";
+import { SEVERITY_ORDER, CATEGORIES } from "./audit.js";
+import { issueSummary } from "./service.js";
+import { SCENARIO_LABELS, STATUS_LABELS, SEVERITY_LABELS, CATEGORY_LABELS, shortPath } from "./labels.js";
+import { canExport, stepsOpen } from "./state.js";
+
+export const PAGE = 400;
+export const STEPS = [
+  { n: 1, label: "Project & inventory" },
+  { n: 2, label: "Binding rules" },
+  { n: 3, label: "Review & export" },
+  { n: 4, label: "Validate all bindings" },
+];
+const tone = (t, label) => html`<span class="badge bs-tone-${t}">${label}</span>`;
+const statusBadge = (s) => tone(STATUS_LABELS[s].tone, STATUS_LABELS[s].label);
+const severityBadge = (s) => tone(SEVERITY_LABELS[s]?.tone || "neutral", SEVERITY_LABELS[s]?.label || s);
+const path = (p, keep = 4) => html`<span class="bs-path" title="${pathText(p)}">${shortPath(p, keep)}</span>`;
+const disabled = (cond) => (cond ? html`disabled` : "");
+
+export function stepBar(state) {
+  const open = stepsOpen(state);
+  return html`<nav class="bs-steps" aria-label="Binding Studio steps">
+    <ol>
+      ${STEPS.map(
+        (s) =>
+          html`<li>
+            <button
+              class="bs-step"
+              data-action="step"
+              data-step="${s.n}"
+              ${state.step === s.n ? html`aria-current="step"` : ""}
+              ${disabled(!open[s.n])}
+            >
+              <span class="bs-step-n">${s.n}</span><span>${s.label}</span>
+            </button>
+          </li>`,
+      )}
+    </ol>
+  </nav>`;
+}
+
+// ---------------------------------------------------------------- 1. project
+export function projectStep(state) {
+  const ws = state.workspace;
+  const drop = html`<label class="bs-drop" data-drop>
+    <input type="file" accept=".xml" multiple class="visually-hidden" data-change="files" />
+    ${icon("upload")}<strong>Drop EBO XML exports here</strong>
+    <small>or click to choose. Add the Application export and every Modbus export (TCP client, RTU master, local) of one server.</small>
+  </label>`;
+  if (!ws)
+    return html`<section class="panel">
+      <div class="panel-head"><h2>Exports</h2></div>
+      <div class="panel-body bs-stack">
+        ${drop}
+        <p class="muted bs-note">
+          Use <strong>Special</strong> exports from WorkStation: they keep existing references, so nothing already bound is overwritten.
+          Standard exports can be inspected but never published. Files stay in this browser tab.
+        </p>
+      </div>
+    </section>`;
+  const issues = ws.project ? issueSummary(ws.project.validate()) : { blockers: 0, warnings: 0 };
+  const totals = ws.documents.reduce((t, d) => ({ objects: t.objects + d.objects.length, references: t.references + d.bindings.length }), {
+    objects: 0,
+    references: 0,
+  });
+  return html`<section class="panel">
+      <div class="panel-head">
+        <h2>Exports</h2>
+        <span class="muted"
+          >${ws.documents.length} file${ws.documents.length === 1 ? "" : "s"} · ${fmtInt(totals.objects)} objects ·
+          ${fmtInt(totals.references)} references</span
+        >
+        <span class="spacer"></span>
+        <button class="btn btn-ghost" data-action="clear-files">${icon("x")}Remove all</button>
+      </div>
+      <div class="panel-body bs-stack">
+        ${
+          ws.error
+            ? html`<div class="alert error" role="alert">
+                ${icon("alert")}
+                <div><strong>These exports cannot be combined.</strong> ${ws.error}</div>
+              </div>`
+            : ""
+        }
+        ${
+          ws.rejected.length
+            ? html`<div class="alert error" role="alert">
+                ${icon("alert")}
+                <ul>
+                  ${ws.rejected.map((r) => html`<li><strong>${r.name}</strong>: ${r.message}</li>`)}
+                </ul>
+              </div>`
+            : ""
+        }
+        ${
+          ws.ignored.length
+            ? html`<div class="alert">
+                ${icon("info")}
+                <div>Identical file supplied twice, ignored: ${ws.ignored.join(", ")}</div>
+              </div>`
+            : ""
+        }
+        <div class="table-wrap">
+          <table class="data bs-static">
+            <thead>
+              <tr>
+                <th scope="col">File</th>
+                <th scope="col">Server</th>
+                <th scope="col">Version</th>
+                <th scope="col">Mode</th>
+                <th scope="col" class="num">Objects</th>
+                <th scope="col" class="num">References</th>
+                <th scope="col" class="num">Types</th>
+                <th scope="col"><span class="visually-hidden">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${ws.files.map(
+                (f) =>
+                  html`<tr>
+                    <td><span class="bs-file">${icon("file")}${f.name}</span><small class="muted">${fmtMB(f.bytes.length)}</small></td>
+                    <td class="path">${pathText(f.doc.server)}</td>
+                    <td>${f.doc.version}</td>
+                    <td>${f.doc.exportMode === "Special" ? tone("ok", "Special") : tone("warn", "Standard")}</td>
+                    <td class="num">${fmtInt(f.doc.objects.length)}</td>
+                    <td class="num">${fmtInt(f.doc.bindings.length)}</td>
+                    <td class="num">${fmtInt(f.doc.types.length)}</td>
+                    <td>
+                      <button class="btn btn-ghost btn-icon" data-action="remove-file" data-name="${f.name}" aria-label="Remove ${f.name}">
+                        ${icon("x")}
+                      </button>
+                    </td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>
+        </div>
+        ${drop}
+      </div>
+    </section>
+    ${
+      ws.project
+        ? html`<section class="panel">
+            <div class="panel-body bs-next">
+              <p>
+                Existing graph: <strong>${issues.blockers}</strong> blocking and <strong>${issues.warnings}</strong> warning findings.
+                ${issues.blockers ? "XML publication is refused until blockers are fixed in WorkStation." : ""}
+              </p>
+              <span class="spacer"></span>
+              <button class="btn" data-action="step" data-step="4">${icon("shield")}Validate all bindings</button>
+              <button class="btn btn-primary" data-action="step" data-step="2">Continue to binding rules${icon("arrowRight")}</button>
+            </div>
+          </section>`
+        : ""
+    }`;
+}
+
+// ---------------------------------------------------------------- 2. rules
+function ruleSummary(s) {
+  return [
+    s.matching,
+    s.dest_prefix && `prefix "${s.dest_prefix}"`,
+    s.dest_suffix && `suffix "${s.dest_suffix}"`,
+    s.source_prefix && `source prefix "${s.source_prefix}"`,
+    s.source_suffix && `source suffix "${s.source_suffix}"`,
+    s.name_map.length && `${s.name_map.length} mapped`,
+    (s.delta_filter !== "0" || s.retransmit !== "0" || s.transfer_rate !== "10") &&
+      `DF ${s.delta_filter} / RT ${s.retransmit} / TR ${s.transfer_rate}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+const field = (label, name, value, { placeholder = "", list = "", hint = "" } = {}) =>
+  html`<label class="bs-field"
+    ><span>${label}</span
+    ><input
+      class="input"
+      data-field="${name}"
+      value="${value}"
+      placeholder="${placeholder}"
+      ${list ? html`list="${list}"` : ""}
+      autocomplete="off"
+      spellcheck="false"
+    />${hint ? html`<small class="muted">${hint}</small>` : ""}</label
+  >`;
+
+export function rulesStep(state, ui) {
+  const d = ui.draft;
+  const sc = SCENARIO_LABELS[d.scenario];
+  const sourceList = d.scenario === "tcp_to_iv" || d.scenario === "device_status_to_iv" ? "bs-devices" : "bs-containers";
+  const destList = d.scenario === "iv_to_output" ? "bs-devices" : "bs-containers";
+  const added = (s) =>
+    state.scopes.some(
+      (x) => x.scenario === s.scenario && pathText(x.source) === pathText(s.source) && pathText(x.destination) === pathText(s.destination),
+    );
+  return html`<section class="panel">
+      <div class="panel-head">
+        <h2>Suggested rules</h2>
+        <span class="muted">Each suggestion was test-planned on your exports. Commands to Modbus outputs are never suggested.</span>
+        <span class="spacer"></span>
+        <button class="btn" data-action="suggest">${icon("search")}Find suggestions</button>
+        ${state.suggestions?.length ? html`<button class="btn btn-primary" data-action="accept-all">Add all ${state.suggestions.length}</button>` : ""}
+      </div>
+      ${
+        state.suggestions === null
+          ? html`<div class="empty">
+              ${icon("search")}<strong>No suggestions yet</strong
+              ><span>Find suggestions to pair Modbus devices with internal-variable folders automatically.</span>
+            </div>`
+          : !state.suggestions.length
+            ? html`<div class="empty">
+                ${icon("info")}<strong>No rule could be matched automatically</strong><span>Add rules by hand below.</span>
+              </div>`
+            : html`<div class="table-wrap">
+                <table class="data bs-static">
+                  <thead>
+                    <tr>
+                      <th scope="col">Workflow</th>
+                      <th scope="col">Source</th>
+                      <th scope="col">Destination</th>
+                      <th scope="col">Evidence</th>
+                      <th scope="col"><span class="visually-hidden">Add</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${state.suggestions.map(
+                      (s, i) =>
+                        html`<tr>
+                          <td>
+                            ${SCENARIO_LABELS[s.scope.scenario].label}<br />${tone(s.confidence === "high" ? "ok" : "warn", `${s.confidence} confidence`)}
+                          </td>
+                          <td>${path(s.scope.source, 3)}</td>
+                          <td>${path(s.scope.destination, 3)}</td>
+                          <td>${s.evidence}</td>
+                          <td>
+                            <button class="btn" data-action="accept" data-index="${i}" ${disabled(added(s.scope))}>
+                              ${added(s.scope) ? "Added" : "Add"}
+                            </button>
+                          </td>
+                        </tr>`,
+                    )}
+                  </tbody>
+                </table>
+              </div>`
+      }
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>${ui.editing !== null ? "Edit rule" : "Add a rule"}</h2>
+        <span class="muted">${sc.help}</span>
+      </div>
+      <div class="panel-body bs-stack">
+        <div class="bs-grid">
+          <label class="bs-field"
+            ><span>Workflow</span
+            ><select class="select" data-field="scenario">
+              ${SCENARIOS.map((k) => html`<option value="${k}" ${k === d.scenario ? html`selected` : ""}>${SCENARIO_LABELS[k].label}</option>`)}
+            </select></label
+          >
+          <label class="bs-field"
+            ><span>Match names</span
+            ><select class="select" data-field="matching">
+              <option value="exact" ${d.matching === "exact" ? html`selected` : ""}>Exact</option>
+              <option value="normalized" ${d.matching === "normalized" ? html`selected` : ""}>
+                Normalized (case and separators ignored)
+              </option>
+            </select></label
+          >
+        </div>
+        ${field(`Source: ${sc.source}`, "source", d.source, { placeholder: "Type to search a full path", list: sourceList })}
+        ${field(`Destination: ${sc.destination}`, "destination", d.destination, { placeholder: "Type to search a full path", list: destList })}
+        <details class="bs-details" ${ui.detailsOpen ? html`open` : ""}>
+          <summary>Name rule, explicit mapping and reference settings</summary>
+          <div class="bs-grid bs-grid-3">
+            ${field("Destination prefix (required)", "dest_prefix", d.dest_prefix)}
+            ${field("Destination suffix (required)", "dest_suffix", d.dest_suffix, { placeholder: "e.g. _INT" })}
+            ${field("Source prefix", "source_prefix", d.source_prefix)} ${field("Source suffix", "source_suffix", d.source_suffix)}
+            ${field("Map destination name", "alias_dest", ui.alias[0])} ${field("…to source name", "alias_source", ui.alias[1])}
+            ${field("DeltaFilter", "delta_filter", d.delta_filter)}
+            <label class="bs-field"
+              ><span>Retransmit</span
+              ><select class="select" data-field="retransmit">
+                <option value="0" ${d.retransmit === "0" ? html`selected` : ""}>0</option>
+                <option value="1" ${d.retransmit === "1" ? html`selected` : ""}>1</option>
+              </select></label
+            >
+            ${field("TransferRate", "transfer_rate", d.transfer_rate)}
+            ${d.scenario === "device_status_to_iv" ? field("Status point name", "status_point", d.status_point) : ""}
+          </div>
+          ${d.name_map.length ? html`<p class="muted">Mapped names: ${d.name_map.map(([a, b]) => `${a} ← ${b}`).join(", ")}</p>` : ""}
+        </details>
+        <div class="bs-actions">
+          ${ui.editing !== null ? html`<button class="btn btn-ghost" data-action="cancel-edit">Cancel</button>` : ""}
+          <button class="btn btn-primary" data-action="save-rule">${ui.editing !== null ? "Update rule" : "Add rule"}</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Rules</h2>
+        <span class="count">${state.scopes.length}</span>
+        <span class="spacer"></span>
+        <label class="btn"
+          >${icon("upload")}Load mapping<input type="file" accept=".json" class="visually-hidden" data-change="mapping"
+        /></label>
+        <button class="btn" data-action="save-mapping" ${disabled(!state.scopes.length)}>${icon("download")}Save mapping</button>
+      </div>
+      ${
+        state.scopes.length
+          ? html`<div class="table-wrap">
+              <table class="data bs-static">
+                <thead>
+                  <tr>
+                    <th scope="col">Workflow</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">Destination</th>
+                    <th scope="col">Rule</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${state.scopes.map(
+                    (s, i) =>
+                      html`<tr>
+                        <td>${SCENARIO_LABELS[s.scenario].label}</td>
+                        <td>${path(s.source, 3)}</td>
+                        <td>${path(s.destination, 3)}</td>
+                        <td class="muted">${ruleSummary(s)}</td>
+                        <td class="bs-row-actions">
+                          <button class="btn btn-ghost" data-action="edit-rule" data-index="${i}">Edit</button
+                          ><button class="btn btn-ghost" data-action="remove-rule" data-index="${i}">Remove</button>
+                        </td>
+                      </tr>`,
+                  )}
+                </tbody>
+              </table>
+            </div>`
+          : html`<div class="empty">${icon("list")}<strong>No rules yet</strong><span>Add suggestions or write a rule above.</span></div>`
+      }
+      <div class="panel-body bs-next">
+        <p class="muted">Occupied destinations are never overwritten. Ambiguous or unsupported rows are never proposed.</p>
+        <span class="spacer"></span>
+        <button class="btn btn-primary" data-action="build-preview" ${disabled(!state.scopes.length)}>
+          Build binding preview${icon("arrowRight")}
+        </button>
+      </div>
+    </section>`;
+}
+
+// ---------------------------------------------------------------- 3. review
+export function reviewRows(state, ui) {
+  const q = ui.review.q.trim().toLowerCase();
+  return state.preview.rows.filter(
+    (r) =>
+      (ui.review.status === "all" || r.status === ui.review.status) &&
+      (!q || [pathText(r.destination.path), r.source ? pathText(r.source.path) : "", r.reason].some((x) => x.toLowerCase().includes(q))),
+  );
+}
+
+export function reviewStep(state, ui) {
+  const p = state.preview;
+  const counts = p.rows.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
+  const rows = reviewRows(state, ui);
+  const proposedInView = rows.filter((r) => r.status === "proposed").length;
+  const v = state.validation;
+  const stale = v && !canExport(state) && v.selectionKey !== [...state.selected].sort().join("\n");
+  return html`<section class="panel">
+      <div class="panel-body bs-stack">
+        <div class="bs-counters" role="group" aria-label="Filter by status">
+          ${Object.keys(STATUS_LABELS)
+            .filter((s) => counts[s])
+            .map(
+              (s) =>
+                html`<button
+                  class="bs-counter bs-tone-${STATUS_LABELS[s].tone}"
+                  data-action="filter-status"
+                  data-status="${s}"
+                  aria-pressed="${ui.review.status === s}"
+                >
+                  <b>${fmtInt(counts[s])}</b><span>${STATUS_LABELS[s].label}</span>
+                </button>`,
+            )}
+        </div>
+        <p class="muted bs-note">
+          Existing graph: ${p.summary.blockers} blocking and ${p.summary.warnings} warning findings. Open “Validate all bindings” for
+          details.
+        </p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar">
+        <div class="search">
+          ${icon("search")}<input
+            type="search"
+            class="input"
+            data-input="review-q"
+            value="${ui.review.q}"
+            placeholder="Filter by point, equipment or path"
+            aria-label="Filter rows"
+          />
+        </div>
+        <select class="select" data-field="review-status" aria-label="Status">
+          <option value="all">All statuses</option>
+          ${Object.keys(STATUS_LABELS).map((s) => html`<option value="${s}" ${ui.review.status === s ? html`selected` : ""}>${STATUS_LABELS[s].label}</option>`)}
+        </select>
+        <button class="btn" data-action="select-view" ${disabled(!proposedInView)}>Select proposals in view</button>
+        <button class="btn btn-ghost" data-action="clear-selection" ${disabled(!state.selected.size)}>Clear selection</button>
+        <span class="meta">${fmtInt(Math.min(ui.review.limit, rows.length))} of ${fmtInt(rows.length)} rows</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data bs-ledger">
+          <thead>
+            <tr>
+              <th scope="col">Include</th>
+              <th scope="col">Status</th>
+              <th scope="col">Source</th>
+              <th scope="col" aria-label="writes to"></th>
+              <th scope="col">Destination</th>
+              <th scope="col">Match / reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              rows.length
+                ? rows.slice(0, ui.review.limit).map(
+                    (r) =>
+                      html`<tr data-row="${r.key}" tabindex="0" ${state.selected.has(r.key) ? html`aria-selected="true"` : ""}>
+                        <td class="bs-include">
+                          ${
+                            r.status === "proposed"
+                              ? html`<label class="check"
+                                  ><input
+                                    type="checkbox"
+                                    data-change="select"
+                                    data-key="${r.key}"
+                                    ${state.selected.has(r.key) ? html`checked` : ""}
+                                  /><span class="visually-hidden">Include ${pathText(r.destination.path)}</span></label
+                                >`
+                              : ""
+                          }
+                        </td>
+                        <td>${statusBadge(r.status)}</td>
+                        <td>
+                          ${r.source ? html`${path(r.source.path)}${r.source.property !== "Value" ? html` <small class="muted">${r.source.property}</small>` : ""}` : html`<span class="muted">none</span>`}
+                        </td>
+                        <td class="bs-arrow" aria-hidden="true">${r.source ? icon("arrowRight") : ""}</td>
+                        <td>${path(r.destination.path)}</td>
+                        <td class="note">${r.reason}</td>
+                      </tr>`,
+                  )
+                : html`<tr>
+                    <td colspan="6">
+                      <div class="empty">${icon("search")}<strong>No rows match these filters</strong></div>
+                    </td>
+                  </tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+      ${rows.length > ui.review.limit ? html`<div class="table-foot"><button class="btn" data-action="more-review">Show more rows</button></div>` : ""}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Validate and export</h2>
+        <span class="muted"
+          >${fmtInt(state.selected.size)} of ${fmtInt(counts.proposed || 0)} proposals selected (rows hidden by filters stay selected)</span
+        >
+      </div>
+      <div class="panel-body bs-stack">
+        ${
+          stale
+            ? html`<div class="alert">
+                ${icon("alert")}
+                <div>The selection changed after validation. Validate again.</div>
+              </div>`
+            : ""
+        }
+        ${
+          v
+            ? html`<div class="alert bs-ok">
+                  ${icon("check")}
+                  <div>
+                    ${fmtInt(v.count)} additions passed path, dependency and XML preservation checks. Review the diff before exporting.
+                  </div>
+                </div>
+                <pre class="bs-diff" tabindex="0" aria-label="Changes to the XML">
+${v.diff.split("\n").map((l) => html`<span class="${l.startsWith("@@") ? "hunk" : l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : ""}">${l} </span>`)}</pre>
+                ${
+                  v.requiresAcknowledgement
+                    ? html`<label class="check"
+                        ><input type="checkbox" data-change="acknowledge" ${state.acknowledged ? html`checked` : ""} /><span
+                          ><strong>I reviewed the version and external-source warnings</strong
+                          ><small
+                            >Some sources are outside the supplied exports or the EBO version is not yet qualified. Live operation still
+                            needs verification in WorkStation.</small
+                          ></span
+                        ></label
+                      >`
+                    : ""
+                }`
+            : ""
+        }
+        <div class="bs-next">
+          <p class="muted">Inputs are never changed. The package adds only the selected references.</p>
+          <span class="spacer"></span>
+          <button class="btn" data-action="validate" ${disabled(!state.selected.size)}>${icon("shield")}Validate selection</button>
+          <button class="btn btn-primary" data-action="export" ${disabled(!canExport(state))}>${icon("download")}Export package</button>
+        </div>
+      </div>
+    </section>`;
+}
+
+export function decisionDetail(r) {
+  const settings = Object.entries(r.attributes)
+    .filter(([k]) => k !== "Object")
+    .map(([k, v]) => `${k}=${v}`)
+    .join("  ");
+  return html`<dl class="bs-detail">
+    <dt>Status</dt>
+    <dd>${statusBadge(r.status)} ${r.reason}</dd>
+    <dt>Destination</dt>
+    <dd class="mono">
+      ${pathText(r.destination.path)} : ${r.destination.property}<br /><small class="muted">${r.destination.type}</small>
+    </dd>
+    ${
+      r.destination.description
+        ? html`<dt>Description</dt>
+            <dd>${r.destination.description}</dd>`
+        : ""
+    }
+    ${
+      r.source
+        ? html`<dt>Source</dt>
+            <dd class="mono">${pathText(r.source.path)} : ${r.source.property}<br /><small class="muted">${r.source.type}</small></dd>
+            <dt>Reference written</dt>
+            <dd>
+              <code class="bs-ref"
+                >&lt;Reference
+                ${Object.entries(r.attributes)
+                  .map(([k, v]) => `${k}="${v}"`)
+                  .join(" ")}/&gt;</code
+              >
+            </dd>
+            <dt>Settings</dt>
+            <dd class="mono">${settings}</dd>
+            <dt>Other consumers of the source</dt>
+            <dd>${r.consumers}</dd>`
+        : ""
+    }
+    ${
+      r.existing.length
+        ? html`<dt>Existing input (preserved)</dt>
+            <dd class="mono">${r.existing.map((e) => html`<div>${pathText(e.path)} : ${e.property || "(object)"}</div>`)}</dd>`
+        : ""
+    }
+  </dl>`;
+}
+
+// ---------------------------------------------------------------- 4. validate all
+export function auditRows(state, ui) {
+  const q = ui.audit.q.trim().toLowerCase();
+  return state.audit.findings.filter(
+    (f) =>
+      (ui.audit.severity === "all" || f.severity === ui.audit.severity) &&
+      (ui.audit.category === "all" || f.category === ui.audit.category) &&
+      (!q || [pathText(f.path), f.code, f.message, f.property, f.expected].some((x) => String(x).toLowerCase().includes(q))),
+  );
+}
+
+export function validateStep(state, ui) {
+  const a = state.audit;
+  const rows = auditRows(state, ui);
+  const categories = [...new Set(a.findings.map((f) => f.category))];
+  return html`<section class="panel">
+      <div class="panel-head">
+        <h2>Validation of all bindings</h2>
+        <span class="muted">${fmtInt(a.referencesChecked)} references and ${fmtInt(a.objectsChecked)} objects checked</span>
+        <span class="spacer"></span>
+        <button class="btn" data-action="audit-csv">${icon("download")}Download CSV</button>
+      </div>
+      <div class="panel-body bs-stack">
+        ${
+          a.publishBlocked
+            ? html`<div class="alert error" role="alert">
+                ${icon("alert")}
+                <div><strong>Publication blocked.</strong> Fix the blockers in WorkStation and export again.</div>
+              </div>`
+            : ""
+        }
+        <div class="bs-counters" role="group" aria-label="Filter by severity">
+          ${Object.keys(SEVERITY_ORDER).map(
+            (s) =>
+              html`<button
+                class="bs-counter bs-tone-${SEVERITY_LABELS[s].tone}"
+                data-action="filter-severity"
+                data-severity="${s}"
+                aria-pressed="${ui.audit.severity === s}"
+              >
+                <b>${fmtInt(a.bySeverity[s] || 0)}</b><span>${SEVERITY_LABELS[s].label}</span>
+              </button>`,
+          )}
+        </div>
+        <div class="table-wrap">
+          <table class="data bs-static bs-checked">
+            <thead>
+              <tr>
+                <th scope="col">References by kind</th>
+                ${CATEGORIES.filter((c) => a.checked.some(([k]) => k === c)).map((c) => html`<th scope="col" class="num">${CATEGORY_LABELS[c]}</th>`)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Checked</th>
+                ${a.checked.map(([, n]) => html`<td class="num">${fmtInt(n)}</td>`)}
+              </tr>
+              <tr>
+                <th scope="row">With findings</th>
+                ${a.checked.map(([, , f]) => html`<td class="num ${f ? "diff" : ""}">${fmtInt(f)}</td>`)}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar">
+        <div class="search">
+          ${icon("search")}<input
+            type="search"
+            class="input"
+            data-input="audit-q"
+            value="${ui.audit.q}"
+            placeholder="Filter by path, rule or message"
+            aria-label="Filter findings"
+          />
+        </div>
+        <select class="select" data-field="audit-severity" aria-label="Severity">
+          <option value="all">All severities</option>
+          ${Object.keys(SEVERITY_ORDER).map((s) => html`<option value="${s}" ${ui.audit.severity === s ? html`selected` : ""}>${SEVERITY_LABELS[s].label}</option>`)}
+        </select>
+        <select class="select" data-field="audit-category" aria-label="Category">
+          <option value="all">All categories</option>
+          ${categories.map((c) => html`<option value="${c}" ${ui.audit.category === c ? html`selected` : ""}>${CATEGORY_LABELS[c] || c}</option>`)}
+        </select>
+        <span class="meta">${fmtInt(Math.min(ui.audit.limit, rows.length))} of ${fmtInt(rows.length)} findings</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data bs-static">
+          <thead>
+            <tr>
+              <th scope="col">Severity</th>
+              <th scope="col">Category</th>
+              <th scope="col">Object</th>
+              <th scope="col">Property</th>
+              <th scope="col">Finding</th>
+              <th scope="col">Expected / related</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              rows.length
+                ? rows.slice(0, ui.audit.limit).map(
+                    (f) =>
+                      html`<tr>
+                        <td>${severityBadge(f.severity)}</td>
+                        <td>${CATEGORY_LABELS[f.category] || f.category}</td>
+                        <td>${path(f.path)}</td>
+                        <td class="bs-nowrap">${f.property}</td>
+                        <td class="note">
+                          ${f.message}<br /><small class="muted mono">${f.code}${f.reference ? ` · ${f.reference}` : ""}</small>
+                        </td>
+                        <td class="note">${f.expected}${f.related.length ? html`<br />${path(f.related)}` : ""}</td>
+                      </tr>`,
+                  )
+                : html`<tr>
+                    <td colspan="6">
+                      <div class="empty">${icon("check")}<strong>No findings match these filters</strong></div>
+                    </td>
+                  </tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+      ${rows.length > ui.audit.limit ? html`<div class="table-foot"><button class="btn" data-action="more-audit">Show more findings</button></div>` : ""}
+    </section>
+
+    ${
+      a.coverage.length
+        ? html`<section class="panel">
+            <div class="panel-head">
+              <h2>Graphics and programs</h2>
+              <span class="muted">Declared bindable members vs references present</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data bs-static">
+                <thead>
+                  <tr>
+                    <th scope="col">Object</th>
+                    <th scope="col">Type</th>
+                    <th scope="col" class="num">Bound</th>
+                    <th scope="col">Unbound members</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${a.coverage.map(
+                    (c) =>
+                      html`<tr>
+                        <td>${path(c.path)}</td>
+                        <td>${c.typeName}<br /><small class="muted">${c.base}</small></td>
+                        <td class="num ${c.bound < c.declared ? "diff" : ""}">${c.bound} / ${c.declared}</td>
+                        <td class="note mono">${c.unbound.join(", ")}</td>
+                      </tr>`,
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>`
+        : ""
+    }`;
+}

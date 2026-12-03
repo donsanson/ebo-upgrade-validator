@@ -11,6 +11,14 @@ export const TOOLS = [
     icon: "compare",
     load: () => import("../tools/upgrade-validator/index.js"),
   },
+  {
+    id: "binding-studio",
+    name: "Binding Studio",
+    summary:
+      "Bind Modbus points to internal variables from EBO XML exports in one reviewed step, and validate every binding in the project.",
+    icon: "link",
+    load: () => import("../tools/binding-studio/index.js"),
+  },
 ];
 
 export const DEFAULT_TOOL = TOOLS[0].id;

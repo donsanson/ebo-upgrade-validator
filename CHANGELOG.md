@@ -2,6 +2,27 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-03
+
+### Added
+
+- **Binding Studio** tool (port of Binding Studio 4.0 to the browser): XML export inventory, evidence-ranked rule suggestions, rule editor and mapping files, decision review with the export gate (validate → acknowledge → ZIP package), validation of all bindings (25 rules) with CSV.
+- Safe XML core (`src/core/xml.js`: strict scanner with exact offsets, DTD/entity refusal, limits) and SHA-256 helper.
+- Context system: `CLAUDE.md`, `context/` (overview, architecture incl. scaling plan, UI, code standards, AI workflow rules, progress tracker, per-tool files, build plan and specs).
+- Registry contract test: every tool loads, exposes `mount`, has a stylesheet and a context file.
+
+### Fixed (vs Binding Studio 4.0)
+
+- Exports with the same file name could be patched into the wrong file (documents now have unique ids).
+- An explicit name map did not match when a source prefix/suffix rule was set.
+- An identical export added twice was validated twice.
+- Several references into one self-closing element produced overlapping edits.
+- The diff marked unchanged lines between two nearby insertions as changed.
+
+### Changed
+
+- `docs/` moved into `context/`.
+
 ## [2.0.0] - 2026-12-03
 
 ### Added

@@ -1,6 +1,9 @@
 # BMS Tools
 
-Browser-based engineering tools for Building Operation (EcoStruxure / SmartStruxure) projects. The first tool is the **Upgrade Validator**.
+Browser-based engineering tools for Building Operation (EcoStruxure / SmartStruxure) projects:
+
+- **Upgrade Validator**: prove an SBO → EBO upgrade lost nothing and fill in the Database Validation Check List.
+- **Binding Studio**: bind Modbus points to internal variables from WorkStation XML exports in one reviewed step, and validate every binding in the project.
 
 > **Your backups never leave your computer.** Files are opened with JavaScript inside the browser tab. There is no upload, no server-side processing, no analytics and no third-party script (libraries are bundled in `vendor/`). The page's Content-Security-Policy blocks outgoing connections.
 
@@ -47,6 +50,17 @@ Additional checks (graphics, BACnet interface, entered setpoints, engineering ad
 
 The overall verdict is **PASS** (nothing differs), **REVIEW** (nothing lost, differences to review) or **FAIL** (something was lost).
 
+## Binding Studio
+
+Works on EBO WorkStation XML exports (ObjectSet) of one server: the **Application** export and every **Modbus** export (TCP client, RTU master, local/slave). Use **Special** exports: they keep existing references.
+
+1. **Project & inventory**: add the exports; see objects, references and types per file and the existing graph findings.
+2. **Binding rules**: find evidence-ranked suggestions (each one test-planned on your exports) or write rules: workflow, source and destination container, exact/normalized matching, required prefix/suffix, explicit name map, DeltaFilter / Retransmit / TransferRate. Load and save mapping files (3.0 and 4.0 formats).
+3. **Review & export**: every destination gets a decision (proposed, already bound, occupied, unmatched, ambiguous, upstream missing, unsupported role, cycle). Select proposals, **Validate selection** (writes the references into copies, audits the XML and shows the diff), acknowledge warnings, **Export package** (ZIP with the bound XML, manifest, diff and import notes).
+4. **Validate all bindings**: 25 rules over every reference (graph, references, Modbus wiring and register configuration, internal variables, programs, graphics, alarms, trend logs), coverage of graphic and program members, CSV download.
+
+Guarantees: inputs are never changed; existing references are never overwritten, removed or moved; only the selected references are added, and removing them must give back the original document exactly; unknown types are never written. Test the package in a WorkStation/PCT copy before deployment.
+
 ## Use it
 
 ### Hosted
@@ -86,14 +100,16 @@ npm run vendor     # refresh vendor/ after upgrading sql.js, JSZip or ExcelJS
 | `index.html` | App shell (header, tool band, footer) |
 | `src/shell/` | Router and the tool registry (`registry.js`) |
 | `src/core/` | Shared by every tool: `.xbk` reading, the object model, Excel styling, DOM helpers, icons |
-| `src/tools/upgrade-validator/` | The Upgrade Validator: comparison, check list, points roll-up, report, screen |
+| `src/tools/upgrade-validator/` | Upgrade Validator: comparison, check list, points roll-up, report, screen |
+| `src/tools/binding-studio/` | Binding Studio: export reader, planner, suggestions, audit, patcher, package, screen |
 | `assets/css/` | Design tokens, base styles, shared components, shell, one stylesheet per tool |
 | `assets/brand/` | Logo and icons |
 | `scripts/` | CLI, local server, Node wiring, vendoring |
 | `test/` | Tests on synthetic backups generated in code (**no real backups are committed**) |
-| `docs/` | Architecture, adding a tool, design system |
+| `context/` | Project context for engineers and AI assistants: overview, architecture, UI, standards, workflow, progress, per-tool files, specs |
+| `CLAUDE.md` | Entry point to the context files |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ADDING-A-TOOL.md](docs/ADDING-A-TOOL.md) and [docs/DESIGN.md](docs/DESIGN.md).
+See [context/architecture.md](context/architecture.md), [context/adding-a-tool.md](context/adding-a-tool.md) and [context/ui-context.md](context/ui-context.md).
 
 **Never commit real backups or reports.** They contain site names, user accounts and encrypted credentials. `.gitignore` excludes `*.xbk`, `*.db`, `*.xlsx`, `reports/` and `.local-test/`.
 
@@ -108,6 +124,7 @@ The site is static files: `index.html`, `assets/`, `src/`, `vendor/`. There is n
 - Objects on other servers cannot be checked from a single-server backup; they are listed as external references.
 - Checked against SmartStruxure 1.9 and EBO 7.1 backups of AS-P / AS-P-3 servers.
 - Trend and event history databases are not compared.
+- Binding Studio is verified offline on 7.1.1.132 and 7.1.2.171 exports; a package must still be imported into a test WorkStation/PCT before deployment.
 
 ## Disclaimer
 
