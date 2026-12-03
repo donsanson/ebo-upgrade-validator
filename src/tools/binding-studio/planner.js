@@ -1,7 +1,18 @@
 // Conservative planning and graph validation; never changes an existing edge.
 // Ported from 4.0 engine/planner.py. Statuses, reasons and rules are unchanged.
 
-import { endpointKey, pathKey, comparePaths, compareEndpoints, isUnder, relative, resolve, samePath, sortAttributes } from "./domain.js";
+import {
+  endpointKey,
+  pathKey,
+  comparePaths,
+  compareEndpoints,
+  isUnder,
+  pathText,
+  relative,
+  resolve,
+  samePath,
+  sortAttributes,
+} from "./domain.js";
 import { matchKey, stripAffix } from "./matching.js";
 import { GENERIC } from "./scenarios.js";
 import { CandidateIndex, choose, methodLabel, MATCHING } from "./candidates.js";
@@ -22,6 +33,8 @@ export const PAIRS = Object.freeze({
 });
 export const SCENARIOS = Object.freeze([...Object.keys(PAIRS), ...Object.keys(GENERIC)]);
 export const UPSTREAM = Object.freeze(["tcp_to_iv", "device_status_to_iv"]); // planned before publishing scenarios
+const FEEDS_VARIABLES = Object.freeze(["io_to_iv", "program_output_to_iv", "point_to_iv"]); // also planned first
+const OPEN = new Set(["unmatched", "ambiguous"]);
 export const WARNING_CODES = Object.freeze(new Set(["external_not_supplied", "version_not_qualified"]));
 export const QUALIFIED_VERSIONS = Object.freeze(["7.1.2.171", "7.1.1.132"]);
 export const WRAPPERS = Object.freeze(["modbus.point.ModbusRegisterGroup", "modbus.point.BitmaskOutputRegister"]);
@@ -200,6 +213,8 @@ export class Project {
     if (!samePath(this.servers.get(this.object(scope.source).document), this.servers.get(this.object(scope.destination).document)))
       throw new Error("Scope crosses server boundary");
     if (!MATCHING.includes(scope.matching)) throw new Error("Unknown matching criterion");
+    if (scope.scenario === "copy_bindings" && (isUnder(scope.source, scope.destination) || isUnder(scope.destination, scope.source)))
+      throw new Error("Copy: the reference and the new object must be different and not inside each other");
     referenceAttributes(scope);
   }
 
@@ -242,14 +257,19 @@ export class Project {
       for (const t of this.statusTargets(scope)) claimed.add(endpointKey({ path: t.path, property: "Value" }));
     }
     // Rules that feed internal variables are planned before rules that read them.
-    const first = (s) => UPSTREAM.includes(s.scenario) || s.scenario === "io_to_iv";
-    const ordered = [...scopes].sort((a, b) => !first(a) - !first(b));
+    // Modbus reads first (4.0 order), then the other rules that feed internal variables, then copies
+    // from a reference object (the most specific evidence), then the rest.
+    const stage = (s) =>
+      UPSTREAM.includes(s.scenario) ? 0 : FEEDS_VARIABLES.includes(s.scenario) ? 1 : s.scenario === "copy_bindings" ? 2 : 3;
+    const ordered = [...scopes].sort((a, b) => stage(a) - stage(b));
     for (const scope of ordered) {
       this.checkScope(scope);
       const start = decisions.length;
       this.planScope(scope, proposals, decisions, destinations, claimed);
       // Each decision records which rule decided it and the name an explicit choice refers to.
-      for (let i = start; i < decisions.length; i++) {
+      for (let i = 0; i < decisions.length; i++) {
+        if (i < start && decisions[i].retakenBy !== scope) continue;
+        delete decisions[i].retakenBy;
         decisions[i].rule = scopes.indexOf(scope);
         decisions[i].label ??=
           decisions[i].destination.property === "Value" ? decisions[i].destination.path.at(-1) : decisions[i].destination.property;
@@ -415,14 +435,30 @@ export class Project {
       const endpoint = dest.endpoint;
       const key = endpointKey(endpoint);
       if (claimed.has(key)) continue;
-      if (destinations.has(key)) throw new Error("Destination occurs in overlapping scopes");
+      // Rules may overlap (an internal variable fed by IO or by a program; a graphic covered by a copy
+      // rule and by the Graphics rule). In plan order, a later rule only decides what earlier rules left
+      // unmatched or ambiguous; it never changes a destination that is already decided.
+      let retake = -1;
+      if (destinations.has(key)) {
+        retake = decisions.findIndex((d) => endpointKey(d.destination) === key && OPEN.has(d.status));
+        if (retake === -1) continue;
+      }
       destinations.add(key);
+      const record = (d) => {
+        if (retake === -1) decisions.push(d);
+        else if (!OPEN.has(d.status)) decisions[retake] = { ...d, retakenBy: scope };
+      };
       const explicit = aliases.get(dest.label);
       let ranked;
       if (explicit) {
-        const chosen = explicit.startsWith("/") ? this.object(explicit.slice(1).split("/")) : null;
-        ranked = chosen
-          ? [{ obj: chosen, name: chosen.path.at(-1), method: "explicit", score: 1, near: 1 }]
+        // "/full/path" or "/full/path#Property" (program outputs, copied bindings: several per object).
+        const [where, property] = explicit.split("#");
+        const inPool = explicit.startsWith("/")
+          ? pool.filter((o) => pathText(o.path) === where && (!property || o.property === property))
+          : [];
+        const chosen = inPool.length ? inPool : explicit.startsWith("/") ? [this.object(where.slice(1).split("/"))].filter(Boolean) : [];
+        ranked = chosen.length
+          ? chosen.map((obj) => ({ obj, name: obj.path.at(-1), method: "explicit", score: 1, near: 1 }))
           : indexFor(dest).rank(explicit, { mode: "exact", context: [], destination: endpoint.path, accepts: dest.accepts });
         ranked = ranked.filter((r) => dest.accepts(r.obj)).map((r) => ({ ...r, method: "explicit" }));
       } else {
@@ -435,8 +471,11 @@ export class Project {
               equipment: equipmentOf(dest),
             })
           : [];
+        if (spec.adjust) ranked = spec.adjust(ranked, scope);
       }
-      const candidates = ranked.slice(0, 5).map((r) => ({ path: r.obj.path, type: r.obj.type, method: r.method, score: r.score }));
+      const candidates = ranked
+        .slice(0, 5)
+        .map((r) => ({ path: r.obj.path, property: r.obj.property, type: r.obj.type, method: r.method, score: r.score }));
       const verdict = explicit
         ? ranked.length === 1
           ? { status: "proposed", pick: ranked[0] }
@@ -449,7 +488,7 @@ export class Project {
           existing.length === 1 &&
           verdict.pick &&
           endpointKey(existing[0].source) === endpointKey({ path: verdict.pick.obj.path, property: sourceProperty });
-        decisions.push({
+        record({
           ...decision(
             endpoint,
             identical ? "already_bound" : "occupied",
@@ -461,7 +500,7 @@ export class Project {
         continue;
       }
       if (!dest.key && !explicit) {
-        decisions.push({ ...decision(endpoint, "unmatched", "Destination name does not carry the scope prefix/suffix rule"), candidates });
+        record({ ...decision(endpoint, "unmatched", "Destination name does not carry the scope prefix/suffix rule"), candidates });
         continue;
       }
       if (verdict.status !== "proposed") {
@@ -471,13 +510,13 @@ export class Project {
             : candidates.length
               ? "No source matches closely enough; choose one or add a name map"
               : "No compatible source with a matching name in the rule's source folder";
-        decisions.push({ ...decision(endpoint, verdict.status, reason), candidates });
+        record({ ...decision(endpoint, verdict.status, reason), candidates });
         continue;
       }
       const source = { path: verdict.pick.obj.path, property: sourceProperty };
       const edge = this.makeEdge(source, endpoint, scope, sourceProperty);
       if (this.reaches(endpoint, source, proposals)) {
-        decisions.push({ ...decision(endpoint, "cycle", "Proposed edge would create feedback"), candidates });
+        record({ ...decision(endpoint, "cycle", "Proposed edge would create feedback"), candidates });
         continue;
       }
       proposals.push(edge);
@@ -486,7 +525,7 @@ export class Project {
         match.method === "explicit"
           ? "Explicit choice"
           : `${methodLabel(match.method)}${match.method === "similar" ? ` (score ${match.score})` : ""}`;
-      decisions.push({ ...decision(endpoint, "proposed", `${how} in explicit scope; review before export`, edge), match, candidates });
+      record({ ...decision(endpoint, "proposed", `${how} in explicit scope; review before export`, edge), match, candidates });
     }
   }
 

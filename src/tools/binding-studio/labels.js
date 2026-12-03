@@ -54,7 +54,7 @@ Object.assign(SCENARIO_LABELS, {
   },
   point_to_program: {
     label: "Point → program input",
-    help: "Function Block / Script program inputs, by input name",
+    help: "Function Block / Script program inputs, by input name (inputs named like an alarm read the alarm state)",
     source: "Folder with the points (e.g. Application)",
     destination: "Programs folder",
   },
@@ -64,13 +64,41 @@ Object.assign(SCENARIO_LABELS, {
     source: "Folder with the points (e.g. Application)",
     destination: "Graphics folder",
   },
+  program_output_to_iv: {
+    label: "Program output → internal variable",
+    help: "Function Block / Script program outputs write the internal variables with the same name",
+    source: "Folder with the programs",
+    destination: "Internal variable folder",
+  },
+  point_to_iv: {
+    label: "Any point → internal variable",
+    help: "BACnet, IO or other variables feed the internal variables with the same name",
+    source: "Folder with the points",
+    destination: "Internal variable folder",
+  },
+  copy_bindings: {
+    label: "Copy bindings from a reference",
+    help: "A new graphic or program takes the bindings of the old one, slot by slot (names may differ slightly)",
+    source: "Reference (bound) graphic or program",
+    destination: "New graphic or program",
+  },
 });
 
 Object.freeze(SCENARIO_LABELS);
 
+/** Workflows grouped the way an engineer thinks: internal variables are the hub. */
+export const WORKFLOW_SECTIONS = Object.freeze([
+  { label: "Into internal variables", scenarios: ["tcp_to_iv", "device_status_to_iv", "io_to_iv", "program_output_to_iv", "point_to_iv"] },
+  { label: "Out to field devices", scenarios: ["iv_to_local", "iv_to_output", "iv_to_io_output"] },
+  { label: "Used by the application", scenarios: ["point_to_alarm", "point_to_trend", "point_to_program", "point_to_graphic"] },
+  { label: "Copy", scenarios: ["copy_bindings"] },
+]);
+
 export const MATCH_LABELS = Object.freeze({
   exact: "Exact",
   normalized: "Normalized",
+  numbers: "Leading zeros ignored",
+  element: "Same element: review",
   context: "Without equipment words",
   segment: "Last part of name",
   similar: "Similar: review",

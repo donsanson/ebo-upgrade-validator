@@ -44,11 +44,13 @@ export function resolve(owner, reference, server = null) {
     if (!server) throw new Error("Server-relative reference requires server context");
     return resolve(server, reference.slice(2));
   }
-  const result = reference.startsWith("/") ? [] : [...owner];
+  const absolutePath = reference.startsWith("/");
+  const result = absolutePath ? [] : [...owner];
   for (const token of reference.split("/")) {
     if (token === "" || token === ".") continue;
     if (token === "..") {
-      if (!result.length) throw new Error("Reference escapes root");
+      // A relative reference stays on its server: it may not climb above the server name.
+      if (result.length <= (absolutePath ? 0 : 1)) throw new Error("Reference escapes root");
       result.pop();
     } else result.push(token);
   }

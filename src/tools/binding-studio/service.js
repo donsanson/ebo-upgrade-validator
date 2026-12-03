@@ -52,11 +52,27 @@ export async function createWorkspace(files, { locations = {} } = {}) {
       rejected.push({ name: f.name, message: e.message });
     }
   }
-  for (const [id, { location, how }] of inferLocations(accepted.map((f) => f.doc))) {
-    const f = accepted.find((x) => x.doc.id === id);
-    f.doc = readExport(f.bytes, { id, name: f.name, digest: f.digest, location });
-    f.located = `inferred: ${how}`;
-  }
+  const place = (found) => {
+    for (const [id, { location, how }] of found) {
+      const f = accepted.find((x) => x.doc.id === id);
+      f.doc = readExport(f.bytes, { id, name: f.name, digest: f.digest, location });
+      f.located = `inferred: ${how}`;
+    }
+    return found.size;
+  };
+  // Same-object evidence first, pass by pass (a placed export becomes evidence), then references.
+  for (
+    let pass = 0;
+    pass < accepted.length &&
+    place(
+      inferLocations(
+        accepted.map((f) => f.doc),
+        { twinsOnly: true },
+      ),
+    );
+    pass++
+  );
+  place(inferLocations(accepted.map((f) => f.doc)));
   const documents = accepted.map((f) => f.doc);
   let project = null;
   let error = null;
@@ -310,12 +326,21 @@ export function decisionRows(project, decisions) {
       rule: d.rule,
       label: d.label,
       match: d.match || null,
-      candidates: (d.candidates || []).map((c) => ({ ...c, path: pathText(c.path) })),
+      // A candidate with its own property (program output, copied binding) is chosen as "/path#Property".
+      candidates: (d.candidates || []).map((c) => ({ ...c, path: pathText(c.path) + (c.property ? `#${c.property}` : "") })),
     };
   });
 }
 
 /** Containers for the rule pickers: every object that holds other objects. */
+/** Graphics and programs (objects with bindable slots), for the copy workflow's pickers. */
+export function bindableObjects(project) {
+  return [...project.objects.values()]
+    .filter((o) => project.types.get(o.type)?.slots.some((s) => s.kind === "PropertyReference" || s.variableReference === "Application"))
+    .map((o) => pathText(o.path))
+    .sort();
+}
+
 export function containers(project) {
   const parents = new Set();
   for (const obj of project.objects.values()) if (obj.path.length > 1) parents.add(pathText(obj.path.slice(0, -1)));

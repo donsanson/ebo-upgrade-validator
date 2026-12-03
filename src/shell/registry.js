@@ -15,7 +15,7 @@ export const TOOLS = [
     id: "binding-studio",
     name: "Binding Studio",
     summary:
-      "Bind Modbus points to internal variables from EBO XML exports in one reviewed step, and validate every binding in the project.",
+      "Bind Modbus and IO points, internal variables, alarms, trend logs, programs and graphics from EBO XML exports in one reviewed step, and validate every binding in the project.",
     icon: "link",
     load: () => import("../tools/binding-studio/index.js"),
   },

@@ -2,6 +2,24 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.3.0] - 2026-12-03
+
+### Added
+
+- **Copy bindings from a reference**: a new graphic or program takes the bindings of the old one, slot by slot, even when slot names differ by separators, leading zeros (`P-002` / `P-02`) or member name (`Start Stop.Value` / `Start Stop.SysCmd`, marked for review). Suggested automatically for graphics and programs with unbound slots.
+- **Internal variables as the hub**: new workflows program output → internal variable and any point (BACnet, IO, another variable) → internal variable; program inputs named like an alarm read the alarm state. Workflows are grouped in four sections in the rule editor.
+- Explicit choices can name the property (`/path#Property`), e.g. one output of a program.
+
+### Changed
+
+- Rules for application workflows may overlap: they are planned in a fixed order and a later rule only decides what earlier rules left open (Modbus rules unchanged).
+- Screen texts and the tool summary describe all workflows, not Modbus only.
+
+### Fixed
+
+- A relative reference that climbed above its server was resolved to a path outside the server; it is now listed as unresolved.
+- An export's location could not be inferred when the only evidence was another export that itself still had to be placed (inference now runs in passes).
+
 ## [2.2.0] - 2026-12-03
 
 ### Added

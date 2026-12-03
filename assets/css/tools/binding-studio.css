@@ -391,3 +391,10 @@ table.data.bs-static tbody tr:hover td {
 .bs-candidates .mono {
   overflow-wrap: anywhere;
 }
+
+/* Rule options: whole words, never split mid-word */
+.bs-rule-summary {
+  min-width: 7rem;
+  word-break: normal;
+  overflow-wrap: normal;
+}

@@ -18,6 +18,7 @@ import {
   mappingFromJson,
   decisionRows,
   containers,
+  bindableObjects,
 } from "./service.js";
 import { createState, setWorkspace, setScopes, setPreview, select, setValidation, canExport, stepsOpen } from "./state.js";
 import { stepBar, projectStep, rulesStep, reviewStep, reviewRows, decisionDetail, validateStep, PAGE } from "./steps.js";
@@ -49,6 +50,7 @@ export function createView(root, shell) {
       <div id="bs-body" class="bs-body"></div>
       <datalist id="bs-containers"></datalist>
       <datalist id="bs-devices"></datalist>
+      <datalist id="bs-bindables"></datalist>
       <dialog class="drawer" id="bs-detail" aria-labelledby="bs-detail-h">
         <div class="drawer-head">
           <h3 id="bs-detail-h"></h3>
@@ -131,6 +133,8 @@ export function createView(root, shell) {
       const list = ws?.project ? containers(ws.project) : [];
       render($("#bs-containers"), html`${list.map((c) => html`<option value="${c.path}"></option>`)}`);
       render($("#bs-devices"), html`${list.filter((c) => c.isDevice).map((c) => html`<option value="${c.path}"></option>`)}`);
+      const bindables = ws?.project ? bindableObjects(ws.project) : [];
+      render($("#bs-bindables"), html`${bindables.map((p) => html`<option value="${p}"></option>`)}`);
       return ws ? `${ws.documents.length} export${ws.documents.length === 1 ? "" : "s"} read.` : "";
     });
   }

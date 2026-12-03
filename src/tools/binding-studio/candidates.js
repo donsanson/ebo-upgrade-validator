@@ -5,7 +5,7 @@
 import { matchKey } from "./matching.js";
 import { compareNames, proximity, withoutContext, SIMILAR_MIN, SIMILAR_MARGIN } from "./similarity.js";
 
-const STRONG = new Set(["exact", "normalized", "context", "segment"]);
+const STRONG = new Set(["exact", "normalized", "numbers", "context", "segment"]);
 export const MATCHING = Object.freeze(["exact", "normalized", "similar"]);
 
 export class CandidateIndex {
@@ -79,6 +79,8 @@ export function choose(list) {
 const METHOD_LABEL = {
   exact: "Exact name",
   normalized: "Normalized name",
+  numbers: "Same name, numbers without leading zeros",
+  element: "Only slot of the same element",
   context: "Same name without equipment words",
   segment: "Last part of the name",
   similar: "Similar name",

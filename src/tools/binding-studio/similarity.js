@@ -156,6 +156,9 @@ export function compareNames(wanted, candidate, { mode, context = [] }) {
   const kc = key(candidate);
   if (kw && kw === kc) return { method: "normalized", score: 0.95 };
   if (mode === "normalized") return null;
+  // "PU-00102" and "PU-0102": the same number written with more leading zeros.
+  const noZeros = (n) => key(n.replace(/\d+/g, (d) => d.replace(/^0+(?=\d)/, "")));
+  if (noZeros(wanted) && noZeros(wanted) === noZeros(candidate)) return { method: "numbers", score: 0.92 };
   const ctx = context.map(key).filter(Boolean);
   const sw = withoutContext(wanted, ctx);
   const sc = withoutContext(candidate, ctx);

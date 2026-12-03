@@ -55,7 +55,7 @@ Engine modules (`domain`, `reader`, `matching`, `planner`, `suggest`, `audit`, `
 - Today: no sign-in; the tools are static and process data locally.
 - Planned (later unit): a sign-in step in the shell with roles `admin` and `engineer`. The shell will gate routes by role through the registry (`roles` per tool) and pass `user` to `mount(container, shell)`. Tools must therefore receive identity only through the `shell` argument and never read it globally, so adding auth does not change tool code. Server-side enforcement will need a backend; until then any gating is advisory.
 
-## Scaling plan (later units 08–10, recorded 2026-12-03)
+## Scaling plan (later units 09–11, recorded 2026-12-03)
 
 Requirements from the product owner for when the platform scales to many users. Not built yet; each needs its own spec before work starts.
 

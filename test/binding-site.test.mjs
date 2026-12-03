@@ -78,7 +78,7 @@ test("SITE_A: rebuilds all 41 Modbus bindings exactly", site(SITE_A), async () =
   const { removed, documents } = stripModbusReads(await load(SITE_A));
   const project = new Project(documents);
   // The EC fans were engineered with DeltaFilter -1 / Retransmit 1.
-  const scopes = rankSuggestions(project).map((s) =>
+  const scopes = modbusOnly(rankSuggestions(project)).map((s) =>
     s.scope.dest_suffix === "_INT" ? { ...s.scope, delta_filter: "-1", retransmit: "1" } : s.scope,
   );
   const got = new Map(
@@ -286,3 +286,41 @@ test("SITE_C: graphics, trend logs, alarms and program inputs are rebuilt from n
     point_to_program: [43, 41],
   });
 });
+
+// SITE_D: an old graphic with its bindings and its replacement (unit 08). Kept in the git-ignored
+// .local-test/site-d (or BS_FIXTURES_D).
+const SITE_D_DIR = process.env.BS_FIXTURES_D || join(import.meta.dirname, "..", ".local-test", "site-d");
+const SITE_D = ["application bind.xml", "graphics folder.xml", "new heat.xml", "old heat bind.xml"];
+test(
+  "SITE_D: the replacement graphic takes the old graphic's bindings",
+  { skip: !SITE_D.every((n) => existsSync(join(SITE_D_DIR, n))) && "site exports not present" },
+  async () => {
+    const ws = await createWorkspace(SITE_D.map((n) => ({ name: n, bytes: readFileSync(join(SITE_D_DIR, n)) })));
+    const S = ws.documents[0].server;
+    assert.deepEqual(
+      ws.files.map((f) => f.doc.location.slice(S.length).join("/")),
+      ["", "Application", "Application/Graphics/Test", "Application/Graphics"],
+    );
+    const copy = rankSuggestions(ws.project).filter((s) => s.scope.scenario === "copy_bindings");
+    assert.equal(copy.length, 1);
+    const decisions = preview(ws, [copy[0].scope]).decisions;
+    // Slot and point names are in context/local.md; here: how each slot matched, and that every
+    // proposal reads a source the reference graphic reads, with the same property.
+    const proposed = decisions.filter((d) => d.status === "proposed");
+    assert.deepEqual(
+      tally(proposed, (d) => d.match.method),
+      { element: 1, exact: 2, normalized: 1, numbers: 1 },
+    );
+    const old = new Set(
+      ws.project.bindings.filter((b) => b.destination.path.join("/") === copy[0].scope.source.join("/")).map((b) => endpointKey(b.source)),
+    );
+    assert.deepEqual(
+      proposed.filter((d) => !old.has(endpointKey(d.binding.source))),
+      [],
+    );
+    assert.deepEqual(
+      tally(decisions, (d) => d.status),
+      { already_bound: 3, occupied: 1, proposed: 5, unmatched: 3 },
+    );
+  },
+);

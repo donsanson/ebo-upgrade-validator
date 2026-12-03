@@ -22,6 +22,7 @@ function readTypes(root) {
               kind: el.tag,
               tab: attr(tab, "Name", ""),
               variableReference: attr(el, "VariableReference", ""),
+              readOnly: attr(el, "ReadOnly", "") === "1",
               dataType: kind ? attr(kind, "Value", "") : "",
             });
           }

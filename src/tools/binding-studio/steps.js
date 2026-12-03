@@ -4,10 +4,9 @@
 import { html, fmtInt, fmtMB } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { pathText } from "./domain.js";
-import { SCENARIOS } from "./planner.js";
 import { SEVERITY_ORDER, CATEGORIES } from "./audit.js";
 import { issueSummary } from "./service.js";
-import { SCENARIO_LABELS, MATCH_LABELS, STATUS_LABELS, SEVERITY_LABELS, CATEGORY_LABELS, shortPath } from "./labels.js";
+import { SCENARIO_LABELS, WORKFLOW_SECTIONS, MATCH_LABELS, STATUS_LABELS, SEVERITY_LABELS, CATEGORY_LABELS, shortPath } from "./labels.js";
 import { canExport, stepsOpen } from "./state.js";
 
 export const PAGE = 400;
@@ -51,7 +50,10 @@ export function projectStep(state) {
   const drop = html`<label class="bs-drop" data-drop>
     <input type="file" accept=".xml" multiple class="visually-hidden" data-change="files" />
     ${icon("upload")}<strong>Drop EBO XML exports here</strong>
-    <small>or click to choose. Add the Application export and every Modbus export (TCP client, RTU master, local) of one server.</small>
+    <small
+      >or click to choose. Add the exports of one server: the Application export, Modbus exports (TCP client, RTU master, local), and any
+      folder or object exported on its own (a graphic, a program folder).</small
+    >
   </label>`;
   if (!ws)
     return html`<section class="panel">
@@ -222,8 +224,10 @@ const field = (label, name, value, { placeholder = "", list = "", hint = "" } = 
 export function rulesStep(state, ui) {
   const d = ui.draft;
   const sc = SCENARIO_LABELS[d.scenario];
-  const sourceList = d.scenario === "tcp_to_iv" || d.scenario === "device_status_to_iv" ? "bs-devices" : "bs-containers";
-  const destList = d.scenario === "iv_to_output" ? "bs-devices" : "bs-containers";
+  const copy = d.scenario === "copy_bindings";
+  const sourceList =
+    d.scenario === "tcp_to_iv" || d.scenario === "device_status_to_iv" ? "bs-devices" : copy ? "bs-bindables" : "bs-containers";
+  const destList = d.scenario === "iv_to_output" ? "bs-devices" : copy ? "bs-bindables" : "bs-containers";
   const added = (s) =>
     state.scopes.some(
       (x) => x.scenario === s.scenario && pathText(x.source) === pathText(s.source) && pathText(x.destination) === pathText(s.destination),
@@ -231,7 +235,7 @@ export function rulesStep(state, ui) {
   return html`<section class="panel">
       <div class="panel-head">
         <h2>Suggested rules</h2>
-        <span class="muted">Each suggestion was test-planned on your exports. Commands to Modbus outputs are never suggested.</span>
+        <span class="muted">Each suggestion was test-planned on your exports. Commands to field outputs are never suggested.</span>
         <span class="spacer"></span>
         <button class="btn" data-action="suggest">${icon("search")}Find suggestions</button>
         ${state.suggestions?.length ? html`<button class="btn btn-primary" data-action="accept-all">Add all ${state.suggestions.length}</button>` : ""}
@@ -240,7 +244,10 @@ export function rulesStep(state, ui) {
         state.suggestions === null
           ? html`<div class="empty">
               ${icon("search")}<strong>No suggestions yet</strong
-              ><span>Find suggestions to pair Modbus devices with internal-variable folders automatically.</span>
+              ><span
+                >Find rules for every workflow automatically: Modbus and IO points, program outputs, alarms, trend logs, program inputs,
+                graphics, and copies from an already bound graphic or program.</span
+              >
             </div>`
           : !state.suggestions.length
             ? html`<div class="empty">
@@ -290,7 +297,14 @@ export function rulesStep(state, ui) {
           <label class="bs-field"
             ><span>Workflow</span
             ><select class="select" data-field="scenario">
-              ${SCENARIOS.map((k) => html`<option value="${k}" ${k === d.scenario ? html`selected` : ""}>${SCENARIO_LABELS[k].label}</option>`)}
+              ${WORKFLOW_SECTIONS.map(
+                (g) =>
+                  html`<optgroup label="${g.label}">
+                    ${g.scenarios.map(
+                      (k) => html`<option value="${k}" ${k === d.scenario ? html`selected` : ""}>${SCENARIO_LABELS[k].label}</option>`,
+                    )}
+                  </optgroup>`,
+              )}
             </select></label
           >
           <label class="bs-field"
@@ -379,7 +393,7 @@ export function rulesStep(state, ui) {
                         <td>${SCENARIO_LABELS[s.scenario].label}</td>
                         <td>${path(s.source, 3)}</td>
                         <td>${path(s.destination, 3)}</td>
-                        <td class="muted">${ruleSummary(s)}</td>
+                        <td class="muted bs-rule-summary">${ruleSummary(s)}</td>
                         <td class="bs-row-actions">
                           <button class="btn btn-ghost" data-action="edit-rule" data-index="${i}">Edit</button
                           ><button class="btn btn-ghost" data-action="remove-rule" data-index="${i}">Remove</button>

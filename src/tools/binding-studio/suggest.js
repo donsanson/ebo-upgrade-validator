@@ -3,9 +3,9 @@
 // offered when it would propose or confirm bindings.
 
 import { makeScope, pathKey, isUnder } from "./domain.js";
-import { containerKey } from "./matching.js";
+import { containerKey, matchKey } from "./matching.js";
 import { sourceTypes, destinationTypes } from "./planner.js";
-import { GENERIC } from "./scenarios.js";
+import { GENERIC, parseGraphicSlot } from "./scenarios.js";
 
 const USEFUL = ["proposed", "already_bound"];
 const READ_POINTS = sourceTypes("tcp_to_iv");
@@ -122,7 +122,7 @@ const IO_INPUTS = { has: (t) => t.startsWith("io.point.") && !t.includes("Output
 function applicationSuggestions(project) {
   const out = [];
   for (const app of [...project.objects.values()].filter((o) => o.path.length === 2 && o.path[1] === "Application")) {
-    for (const scenario of ["point_to_alarm", "point_to_trend", "point_to_program", "point_to_graphic"]) {
+    for (const scenario of ["program_output_to_iv", "point_to_alarm", "point_to_trend", "point_to_program", "point_to_graphic"]) {
       const all = GENERIC[scenario].destinations(project, makeScope(app.path, app.path, scenario));
       const folders = new Map();
       for (const d of all)
@@ -140,6 +140,55 @@ function applicationSuggestions(project) {
         });
       }
     }
+  }
+  return out;
+}
+
+const COPY_MIN_SHARED = 3; // slot names a reference must share with the new object
+const slotName = (name) => matchKey(parseGraphicSlot(name).key, "normalized").replace(/\d+/g, (d) => d.replace(/^0+(?=\d)/, ""));
+
+/**
+ * Copy rules: a graphic or program with unbound slots, and the bound object of the same kind
+ * (graphic or program) whose bound slot names it shares most. Offered only when the copy would
+ * bind something.
+ */
+function copySuggestions(project) {
+  const kindOf = (o) => {
+    const t = project.types.get(o.type);
+    if (!t?.slots.length) return null;
+    return t.base === "tgml.TGML" ? "graphic" : t.slots.some((x) => x.variableReference === "Application") ? "program" : null;
+  };
+  const objects = [...project.objects.values()].filter(kindOf);
+  const boundSlots = new Map(); // object path key -> normalized names of its bound slots
+  for (const b of project.bindings) {
+    const k = pathKey(b.destination.path);
+    if (!boundSlots.has(k)) boundSlots.set(k, new Set());
+    if (b.source?.property) boundSlots.get(k).add(slotName(b.destination.property));
+  }
+  const out = [];
+  for (const target of objects) {
+    const mine = project.types.get(target.type).slots.map((x) => slotName(x.name));
+    const free = mine.length - (boundSlots.get(pathKey(target.path))?.size || 0);
+    if (free <= 0) continue;
+    let best = null;
+    for (const ref of objects) {
+      if (ref === target || kindOf(ref) !== kindOf(target)) continue;
+      if (isUnder(ref.path, target.path) || isUnder(target.path, ref.path)) continue;
+      const theirs = boundSlots.get(pathKey(ref.path));
+      if (!theirs) continue;
+      const shared = mine.filter((n) => theirs.has(n)).length;
+      if (shared >= COPY_MIN_SHARED && (!best || shared > best.shared)) best = { ref, shared };
+    }
+    if (!best) continue;
+    const scope = makeScope(best.ref.path, target.path, "copy_bindings", { matching: "similar" });
+    const counts = simulate(project, scope);
+    if (!counts?.get("proposed")) continue;
+    out.push({
+      scope,
+      confidence: "medium",
+      evidence: `${best.shared} slot names shared with the bound "${best.ref.path.at(-1)}"; ${counts.get("proposed")} bindings would be copied`,
+      counts: Object.fromEntries([...counts].sort()),
+    });
   }
   return out;
 }
@@ -186,6 +235,7 @@ export function rankSuggestions(project) {
   const free = ivFolders.filter(([p]) => !taken.some((t) => isUnder(p, t) || isUnder(t, p)));
   out.push(...rank(project, "io_to_iv", directNames(project, IO_INPUTS, parent), free));
   out.push(...applicationSuggestions(project));
+  out.push(...copySuggestions(project));
   const comparePath = (a, b) => (pathKey(a) < pathKey(b) ? -1 : pathKey(a) > pathKey(b) ? 1 : 0);
   return out.sort((a, b) =>
     a.scope.scenario < b.scope.scenario

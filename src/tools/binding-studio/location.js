@@ -21,14 +21,19 @@ function relativeReferences(doc) {
  * 2. Otherwise, when references escape the server root, the folder that resolves the most relative
  *    references to supplied objects (and strictly more than the runner-up).
  * 3. Otherwise the server root.
+ * Only exports whose own place is settled count as evidence: an export that will itself move (its
+ * top-level objects exist deeper elsewhere) would place others wrongly. Call again until nothing
+ * changes (see service.js).
  * @param {object[]} documents parsed at their current location
+ * @param {{twinsOnly?: boolean}} [options] only use rule 1 (used for the first passes)
  * @returns {Map<string, {location: string[], how: string}>} by document id, only where the location changes
  */
-export function inferLocations(documents) {
+export function inferLocations(documents, { twinsOnly = false } = {}) {
   const result = new Map();
+  const unsettled = new Set(documents.filter((d) => atRoot(d) && hasDeeperTwin(d, documents)));
   for (const doc of documents) {
-    if (doc.location.length !== doc.server.length) continue; // set explicitly
-    const others = documents.filter((d) => d !== doc && pathKey(d.server) === pathKey(doc.server));
+    if (!atRoot(doc)) continue; // set explicitly or already placed
+    const others = documents.filter((d) => d !== doc && !unsettled.has(d) && pathKey(d.server) === pathKey(doc.server));
     if (!others.length || !doc.roots.length) continue;
     const otherObjects = new Map();
     for (const d of others) for (const o of d.objects) otherObjects.set(pathKey(o.path), o);
@@ -54,7 +59,7 @@ export function inferLocations(documents) {
     }
 
     // 2. Folder that resolves the escaping references.
-    if (!doc.unresolved.length) continue;
+    if (twinsOnly || !doc.unresolved.length) continue;
     const refs = relativeReferences(doc);
     const folders = new Map();
     for (const o of otherObjects.values())
@@ -80,6 +85,19 @@ export function inferLocations(documents) {
       result.set(doc.id, { location: best.folder, how: `${best.hits} of ${refs.length} references resolve there` });
   }
   return result;
+}
+
+const atRoot = (doc) => doc.location.length === doc.server.length;
+
+/** Does a top-level object of this export exist deeper in another export of the same server? */
+function hasDeeperTwin(doc, documents) {
+  const roots = doc.objects.filter((o) => doc.roots.some((r) => pathKey(r) === pathKey(o.path)));
+  return documents.some(
+    (d) =>
+      d !== doc &&
+      pathKey(d.server) === pathKey(doc.server) &&
+      d.objects.some((o) => roots.some((r) => o.path.at(-1) === r.path.at(-1) && o.type === r.type && o.path.length > r.path.length)),
+  );
 }
 
 export const locationText = (doc) => pathText(doc.location);
