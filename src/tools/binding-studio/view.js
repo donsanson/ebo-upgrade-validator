@@ -29,6 +29,7 @@ export function createView(root, shell) {
   const ui = {
     draft: emptyDraft(),
     alias: ["", ""],
+    locations: {}, // file name -> "/Server/Folder" set by the engineer
     editing: null,
     detailsOpen: false,
     review: { status: "all", q: "", limit: PAGE },
@@ -122,7 +123,8 @@ export function createView(root, shell) {
   }
   async function rebuild(files) {
     await run(files.length ? "Reading exports…" : "", async () => {
-      const ws = files.length ? await createWorkspace(files) : null;
+      for (const name of Object.keys(ui.locations)) if (!files.some((f) => f.name === name)) delete ui.locations[name];
+      const ws = files.length ? await createWorkspace(files, { locations: ui.locations }) : null;
       setWorkspace(state, files, ws);
       ui.draft = emptyDraft();
       ui.editing = null;
@@ -302,6 +304,16 @@ export function createView(root, shell) {
       );
     },
     "close-detail": () => $("#bs-detail").close(),
+    choose: (el) => {
+      const index = Number(el.dataset.rule);
+      const { label, path } = el.dataset;
+      const scopes = state.scopes.map((s, i) =>
+        i === index ? { ...s, name_map: [...s.name_map.filter(([d]) => d !== label), [label, path]] } : s,
+      );
+      $("#bs-detail").close();
+      setScopes(state, scopes);
+      return run("Rebuilding the preview with your choice…", goPreview);
+    },
   };
 
   // ---------------------------------------------------------------- events
@@ -334,6 +346,21 @@ export function createView(root, shell) {
         setScopes(state, scopes);
         return `${scopes.length} rule${scopes.length === 1 ? "" : "s"} loaded.`;
       });
+    } else if (kind === "location") {
+      const value = el.value.trim();
+      const before = ui.locations[el.dataset.name];
+      if (value) ui.locations[el.dataset.name] = value;
+      else delete ui.locations[el.dataset.name];
+      await rebuild(state.files);
+      const refused = state.workspace?.rejected.find((r) => r.name === el.dataset.name);
+      if (refused) {
+        // A wrong location must not drop the file: go back to the last one that worked.
+        if (before) ui.locations[el.dataset.name] = before;
+        else delete ui.locations[el.dataset.name];
+        await rebuild(state.files);
+        ui.error = `Location not changed. ${refused.message}`;
+        draw();
+      }
     } else if (kind === "select") {
       select(state, [el.dataset.key], el.checked);
       draw();

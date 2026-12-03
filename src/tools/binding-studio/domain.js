@@ -70,7 +70,7 @@ export function relative(owner, source) {
 
 export const SCOPE_DEFAULTS = Object.freeze({
   matching: "exact",
-  name_map: [], // [[destination name, source name], ...]
+  name_map: [], // [[destination name, source name or "/full/path"], ...]
   dest_prefix: "",
   dest_suffix: "",
   source_prefix: "",
@@ -79,6 +79,7 @@ export const SCOPE_DEFAULTS = Object.freeze({
   retransmit: "0",
   transfer_rate: "10",
   status_point: "Device Status",
+  source_property: "auto", // point_to_alarm: auto | Value | Reliability
 });
 const TEXT_FIELDS = [
   "matching",
@@ -90,6 +91,7 @@ const TEXT_FIELDS = [
   "retransmit",
   "transfer_rate",
   "status_point",
+  "source_property",
 ];
 
 /** Full scope with defaults. source/destination are token arrays. */

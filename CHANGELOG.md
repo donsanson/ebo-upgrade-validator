@@ -2,6 +2,19 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] - 2026-12-03
+
+### Added
+
+- **Binding Studio: all application bindings.** New workflows besides Modbus: IO point → internal variable, internal variable → IO output, point → alarm (`MonitoredVariable`; `_Flt` enumeration alarms read the IO point's Reliability), point → trend log, point → program input, point → graphic (`X.Value` and `X.Display.AlarmState` slots). Suggestions offer one rule per workflow and top folder.
+- **Similar-name matching** (`similar`): names that differ by separators, case, equipment words, a dotted prefix or BMS abbreviations (Sts/Status, Flt/Fault, Pwr/Power, …) are matched within the folder structure. Tags with numbers never match loosely; generic names must come from the destination's own equipment folder; unclear cases are left ambiguous with ranked candidates.
+- **Candidate picker**: choose a source for an ambiguous row; the full-path choice is stored in the rule and the mapping file. Review shows how each row matched.
+- **Export location**: an object exported from a sub-folder (e.g. one graphic) is placed in its real folder (inferred, editable), and replaces its copy in the Application export.
+
+### Fixed
+
+- An export of a single graphic or folder was rejected ("Reference escapes root"); unresolvable references are now listed instead of failing the file.
+
 ## [2.1.0] - 2026-12-03
 
 ### Added

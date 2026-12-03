@@ -7,7 +7,8 @@ import { sha256Hex } from "../../core/hash.js";
 import { decodeXml } from "../../core/xml.js";
 import { readExport } from "./reader.js";
 import { Project, WARNING_CODES } from "./planner.js";
-import { TOOL_VERSION, endpointKey, endpointLabel, compareEndpoints, pathText, scopeToDict, scopeFromDict } from "./domain.js";
+import { inferLocations } from "./location.js";
+import { TOOL_VERSION, absolute, endpointKey, endpointLabel, compareEndpoints, pathText, scopeToDict, scopeFromDict } from "./domain.js";
 import { patch } from "./patcher.js";
 
 export const LIMITS = Object.freeze({ files: 20, workspaceBytes: 128 * 1024 * 1024 });
@@ -22,10 +23,12 @@ export const IMPORT_NOTES =
 /**
  * Build an immutable workspace from files. Invalid files are reported and left out;
  * an identical file supplied twice is ignored once (bug fix: 4.0 validated it twice).
+ * Each export's real parent folder is inferred (see location.js) unless given in `locations`.
  * @param {{name: string, bytes: Uint8Array}[]} files
+ * @param {{locations?: Record<string, string>}} [options] file name -> "/Server/Folder" overrides
  * @returns {Promise<{digest: string, files: object[], documents: object[], rejected: {name: string, message: string}[], ignored: string[], project: Project|null, error: string|null}>}
  */
-export async function createWorkspace(files) {
+export async function createWorkspace(files, { locations = {} } = {}) {
   if (files.length > LIMITS.files) throw new Error(`At most ${LIMITS.files} exports per workspace`);
   if (files.reduce((n, f) => n + f.bytes.length, 0) > LIMITS.workspaceBytes) throw new Error("Exports exceed 128 MB in total");
   const accepted = [];
@@ -41,12 +44,18 @@ export async function createWorkspace(files) {
     try {
       // Unique id per file (bug fix: 4.0 keyed documents by file name, and two exports
       // with the same name from different folders could be patched into the wrong file).
-      const doc = readExport(f.bytes, { id: `doc${i + 1}`, name: f.name, digest });
+      const explicit = locations[f.name] ? absolute(locations[f.name]) : null;
+      const doc = readExport(f.bytes, { id: `doc${i + 1}`, name: f.name, digest, location: explicit });
       digests.add(digest);
-      accepted.push({ ...f, digest, doc });
+      accepted.push({ ...f, digest, doc, located: explicit ? "set by you" : "server root" });
     } catch (e) {
       rejected.push({ name: f.name, message: e.message });
     }
+  }
+  for (const [id, { location, how }] of inferLocations(accepted.map((f) => f.doc))) {
+    const f = accepted.find((x) => x.doc.id === id);
+    f.doc = readExport(f.bytes, { id, name: f.name, digest: f.digest, location });
+    f.located = `inferred: ${how}`;
   }
   const documents = accepted.map((f) => f.doc);
   let project = null;
@@ -56,7 +65,8 @@ export async function createWorkspace(files) {
   } catch (e) {
     error = e.message;
   }
-  const digest = await sha256Hex(accepted.map((f) => f.digest).join("\n"));
+  // The location is part of the identity: it changes paths and the references written.
+  const digest = await sha256Hex(accepted.map((f) => `${f.digest} ${pathText(f.doc.location)}`).join("\n"));
   return Object.freeze({ digest, files: accepted, documents, rejected, ignored, project, error });
 }
 
@@ -297,6 +307,10 @@ export function decisionRows(project, decisions) {
       attributes: d.binding ? Object.fromEntries(d.binding.attributes) : {},
       existing,
       consumers: d.binding ? (project.outgoing.get(endpointKey(d.binding.source)) || []).length : 0,
+      rule: d.rule,
+      label: d.label,
+      match: d.match || null,
+      candidates: (d.candidates || []).map((c) => ({ ...c, path: pathText(c.path) })),
     };
   });
 }

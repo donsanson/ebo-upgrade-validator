@@ -56,7 +56,7 @@ export function patch(bytes, doc, edges) {
   const original = readExportText(decoded.text, doc); // security/profile checks on exactly these bytes
   const text = decoded.text;
   const root = parseXml(text);
-  const { objects, properties } = index(root, original.server);
+  const { objects, properties } = index(root, original.location);
   const existing = new Set(original.bindings.map((e) => endpointKey(e.destination)));
 
   // Group the new references per element they are inserted into, so several references
@@ -99,9 +99,9 @@ export function patch(bytes, doc, edges) {
     throw new Error("Unexpected output reference delta");
 
   // Audit 2: remove only the authorized additions; the tree must equal the original exactly.
-  const oldIndex = index(root, original.server);
+  const oldIndex = index(root, original.location);
   const newRoot = parseXml(result);
-  const newIndex = index(newRoot, original.server);
+  const newIndex = index(newRoot, original.location);
   for (const edge of edges) {
     const path = pathKey(edge.destination.path);
     const pi = newIndex.properties.get(`${path}\n${edge.destination.property}`);

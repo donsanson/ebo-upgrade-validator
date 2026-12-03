@@ -1,6 +1,6 @@
 // Words and tones shown on the Binding Studio screen (from the 4.0 UI labels).
 
-export const SCENARIO_LABELS = Object.freeze({
+export const SCENARIO_LABELS = {
   tcp_to_iv: {
     label: "Modbus read → internal variables",
     help: "Modbus TCP/RTU device points into AV/BV",
@@ -25,6 +25,56 @@ export const SCENARIO_LABELS = Object.freeze({
     source: "Internal variable folder",
     destination: "Modbus device",
   },
+};
+
+Object.assign(SCENARIO_LABELS, {
+  io_to_iv: {
+    label: "IO point → internal variable",
+    help: "IO input points into the internal variables that mirror them",
+    source: "IO bus / module folder",
+    destination: "Internal variable folder",
+  },
+  iv_to_io_output: {
+    label: "Internal variable → IO output",
+    help: "AV/BV values write the IO output points",
+    source: "Internal variable folder",
+    destination: "IO bus / module folder",
+  },
+  point_to_alarm: {
+    label: "Point → alarm",
+    help: "Each alarm's monitored variable, by alarm name without its _Alm/_Flt suffix",
+    source: "Folder with the points (e.g. Application)",
+    destination: "Alarms folder",
+  },
+  point_to_trend: {
+    label: "Point → trend log",
+    help: "Each trend log's logged point, by trend log name",
+    source: "Folder with the points (e.g. Application)",
+    destination: "Trend Log folder",
+  },
+  point_to_program: {
+    label: "Point → program input",
+    help: "Function Block / Script program inputs, by input name",
+    source: "Folder with the points (e.g. Application)",
+    destination: "Programs folder",
+  },
+  point_to_graphic: {
+    label: "Point → graphic",
+    help: "Graphic bindings (X.Value, X.Display.AlarmState), by name",
+    source: "Folder with the points (e.g. Application)",
+    destination: "Graphics folder",
+  },
+});
+
+Object.freeze(SCENARIO_LABELS);
+
+export const MATCH_LABELS = Object.freeze({
+  exact: "Exact",
+  normalized: "Normalized",
+  context: "Without equipment words",
+  segment: "Last part of name",
+  similar: "Similar: review",
+  explicit: "Your choice",
 });
 
 export const STATUS_LABELS = Object.freeze({

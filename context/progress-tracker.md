@@ -4,11 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Binding Studio integrated (units 04–06 done). Platform v2.1.0.
+- Binding Studio covers all application bindings (units 04–07 done). Platform v2.2.0.
 
 ## Current Goal
 
-- Port Binding Studio 4.0 into the platform as a separate tool that runs in the browser, matching the platform design, with its known bugs fixed.
+- Binding Studio beyond Modbus: IO, alarms, trend logs, program inputs and graphics, with names that are similar but not equal, within the folder structure.
 
 ## Completed
 
@@ -22,23 +22,26 @@ Update this file after every meaningful implementation change.
 - Unit 06 — Binding Studio screen (2026-12-03): registered at `#/tools/binding-studio`; four steps (project, rules, review & export, validate all) in the platform design; state contract tests; verified in the browser on site B exports (724 objects / 496 refs, 4 suggestions, 190 already bound + 2 proposed, diff with exactly 2 changed lines, export gated by validation + acknowledgement, audit with the sibling-register finding, no horizontal scroll at 375 px, no console errors). Upgrade Validator re-checked unchanged.
 - Context efficiency (2026-12-03): `CLAUDE.md` start-here page, `context/tools/<id>.md` per tool, `context/local.md` (git-ignored) for site data and machine paths, registry contract test (`test/registry.test.mjs`).
 
+- Unit 07 — Binding Studio: all application bindings (2026-12-03): export location (inferred, editable) and shadowing, so a graphic exported alone loads next to the Application export; scenario table `scenarios.js` (IO → IV, IV → IO output, alarms, trend logs, program inputs, graphics); similar-name matching with tiers, tag and equipment guards; candidate picker that writes an explicit full-path choice into the rule; Match column. 68 tests (8 new unit tests, 2 new site tests). Measured on SITE_C: graphic 61/61 correct, 0 wrong; Application rebuild graphics 105/105, trends 25/26, alarms 37/43, programs 41/43. Browser-checked on the real files (location inference, shadowing notice, 61 proposed, choosing a candidate → "Your choice", wrong location refused with the file kept, no overflow at 375 px, no console errors).
+
 ## In Progress
 
 - None.
 
 ## Next Up
 
-- Site test: import a Binding Studio package produced by the web version into a WorkStation/PCT copy (offline checks pass; live import not yet verified).
-- Decide the next tool (candidates in `context/local.md`), or start the backend foundation (unit 07) when ready.
+- Site test: import a Binding Studio package produced by the web version into a WorkStation/PCT copy (offline checks pass; live import not yet verified), including one with graphic and alarm bindings.
+- Binding Studio, possible next: external sources on other servers (graphic slots that point at other controllers), Link objects.
+- Decide the next tool (candidates in `context/local.md`), or start the backend foundation (unit 08) when ready.
 
 ## Later (scaling, recorded 2026-12-03)
 
-- Units 07–09 in the build plan: backend + database, enterprise auth (admin/engineer), AI integration layer (multi-provider + local models, tool calling, guardrails, agent harness, server-side API keys). Requirements are in `architecture.md` → "Scaling plan". Rule for every change until then: adding or upgrading anything must not break existing tools (each tool's tests gate CI).
+- Units 08–10 in the build plan: backend + database, enterprise auth (admin/engineer), AI integration layer (multi-provider + local models, tool calling, guardrails, agent harness, server-side API keys). Requirements are in `architecture.md` → "Scaling plan". Rule for every change until then: adding or upgrading anything must not break existing tools (each tool's tests gate CI).
 
 ## Open Questions
 
-- Backend/auth (units 07–08): hosting choice and identity provider for the admin and engineer roles? GitHub Pages cannot enforce access; a server or an identity-aware host is needed.
-- AI (unit 09): which providers and local runtime to support first, and which tasks the AI may perform?
+- Backend/auth (units 08–09): hosting choice and identity provider for the admin and engineer roles? GitHub Pages cannot enforce access; a server or an identity-aware host is needed.
+- AI (unit 10): which providers and local runtime to support first, and which tasks the AI may perform?
 - `script2fbd` / `S2FB_TOOL_CONTEXT.md` exists in the BMS Tools folder: is it a future platform tool?
 - Binding Studio has been verified offline only; WorkStation import of a package from the web version still needs a site test.
 

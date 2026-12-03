@@ -5,6 +5,7 @@
 import { makeScope, pathKey, isUnder } from "./domain.js";
 import { containerKey } from "./matching.js";
 import { sourceTypes, destinationTypes } from "./planner.js";
+import { GENERIC } from "./scenarios.js";
 
 const USEFUL = ["proposed", "already_bound"];
 const READ_POINTS = sourceTypes("tcp_to_iv");
@@ -112,6 +113,37 @@ function directNames(project, types, containerOf) {
   return [...groups.values()];
 }
 
+const IO_INPUTS = { has: (t) => t.startsWith("io.point.") && !t.includes("Output") };
+
+/**
+ * One rule per application workflow and top-level folder of each server's Application folder
+ * (Alarms, Trend Log, Programs, Graphics…), with similar-name matching, when it would bind something.
+ */
+function applicationSuggestions(project) {
+  const out = [];
+  for (const app of [...project.objects.values()].filter((o) => o.path.length === 2 && o.path[1] === "Application")) {
+    for (const scenario of ["point_to_alarm", "point_to_trend", "point_to_program", "point_to_graphic"]) {
+      const all = GENERIC[scenario].destinations(project, makeScope(app.path, app.path, scenario));
+      const folders = new Map();
+      for (const d of all)
+        if (d.endpoint.path.length > app.path.length + 1)
+          folders.set(d.endpoint.path[app.path.length], (folders.get(d.endpoint.path[app.path.length]) || 0) + 1);
+      for (const [folder, n] of folders) {
+        const scope = makeScope(app.path, [...app.path, folder], scenario, { matching: "similar" });
+        const counts = simulate(project, scope);
+        if (!counts || !useful(counts)) continue;
+        out.push({
+          scope,
+          confidence: "medium",
+          evidence: `${useful(counts)} of ${n} destinations would be bound or are already bound; similar names are marked for review`,
+          counts: Object.fromEntries([...counts].sort()),
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Suggested rules, sorted by workflow then destination.
  * @returns {{scope: object, confidence: "high"|"medium", evidence: string, counts: Record<string, number>}[]}
@@ -149,6 +181,11 @@ export function rankSuggestions(project) {
     }
   }
   out.push(...rank(project, "iv_to_local", ivFolders, localFolders));
+  // Internal variables fed by IO points, in folders no Modbus rule already covers.
+  const taken = out.filter((x) => x.scope.scenario === "tcp_to_iv").map((x) => x.scope.destination);
+  const free = ivFolders.filter(([p]) => !taken.some((t) => isUnder(p, t) || isUnder(t, p)));
+  out.push(...rank(project, "io_to_iv", directNames(project, IO_INPUTS, parent), free));
+  out.push(...applicationSuggestions(project));
   const comparePath = (a, b) => (pathKey(a) < pathKey(b) ? -1 : pathKey(a) > pathKey(b) ? 1 : 0);
   return out.sort((a, b) =>
     a.scope.scenario < b.scope.scenario

@@ -2,7 +2,7 @@
 // Ported from 4.0 engine/xml_reader.py; same checks and messages.
 
 import { decodeXml, parseXml, elements, element, attr } from "../../core/xml.js";
-import { absolute, resolve, sortAttributes } from "./domain.js";
+import { absolute, resolve, sortAttributes, isUnder, pathText } from "./domain.js";
 
 const SLOT_TAGS = new Set(["PropertyReference", "ObjectReference", "Variable"]);
 const VERSION = /^\d+(?:\.\d+){1,3}$/;
@@ -36,10 +36,13 @@ function readTypes(root) {
 /**
  * Parse an export into a Document.
  * @param {string} text decoded XML text
- * @param {{id: string, name: string, digest: string}} meta
- * @returns {object} Document { id, name, digest, server, version, runtime, exportMode, objects, bindings, types, roots }
+ * Objects exported from a sub-folder (e.g. one graphic) are written directly under the
+ * server in the file, but their relative references are relative to where they really
+ * live. `location` is that real parent folder (default: the server root).
+ * @param {{id: string, name: string, digest: string, location?: string[]}} meta
+ * @returns {object} Document { id, name, digest, server, location, version, runtime, exportMode, objects, bindings, unresolved, types, roots }
  */
-export function readExportText(text, { id, name, digest }) {
+export function readExportText(text, { id, name, digest, location = null }) {
   const root = parseXml(text);
   if (root.tag !== "ObjectSet") throw new Error("Unsupported XML root/namespace");
   const metadata = element(root, "MetaInformation");
@@ -56,11 +59,14 @@ export function readExportText(text, { id, name, digest }) {
     throw new Error("Invalid/inconsistent version metadata");
   const exportMode = attr(root, "ExportMode", "Special");
   if (exportMode !== "Special" && exportMode !== "Standard") throw new Error("Unsupported export mode");
+  const base = location ? [...location] : server;
+  if (!isUnder(base, server)) throw new Error(`Export location ${pathText(base)} is not on server ${pathText(server)}`);
   const exported = elements(root, "ExportedObjects");
   if (exported.length !== 1) throw new Error("Exactly one ExportedObjects required");
 
   const objects = [];
   const bindings = [];
+  const unresolved = []; // references that cannot be resolved from this location
   const paths = new Set();
   const walk = (node, parent) => {
     const token = attr(node, "NAME", "");
@@ -77,7 +83,13 @@ export function readExportText(text, { id, name, digest }) {
       seen.add(prop);
       if (attr(pi, "Value") !== null) properties.set(prop, attr(pi, "Value"));
       for (const ref of elements(pi, "Reference")) {
-        const target = resolve(path, attr(ref, "Object", ""), server);
+        let target;
+        try {
+          target = resolve(path, attr(ref, "Object", ""), server);
+        } catch (e) {
+          unresolved.push({ path, property: prop, reference: attr(ref, "Object", ""), reason: e.message });
+          continue;
+        }
         // A missing Property means an object relationship (Task, Category, Link), never Value.
         bindings.push({
           source: { path: target, property: attr(ref, "Property", "") },
@@ -91,9 +103,23 @@ export function readExportText(text, { id, name, digest }) {
     for (const child of elements(node, "OI")) walk(child, path);
   };
   const top = elements(exported[0], "OI");
-  for (const node of top) walk(node, server);
-  const roots = top.map((n) => [...server, attr(n, "NAME")]);
-  return { id, name, digest, server, version, runtime, exportMode, objects, bindings, types: readTypes(root), roots };
+  for (const node of top) walk(node, base);
+  const roots = top.map((n) => [...base, attr(n, "NAME")]);
+  return {
+    id,
+    name,
+    digest,
+    server,
+    location: base,
+    version,
+    runtime,
+    exportMode,
+    objects,
+    bindings,
+    unresolved,
+    types: readTypes(root),
+    roots,
+  };
 }
 
 /** Decode and parse export bytes (see readExportText). */

@@ -7,8 +7,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { endpointKey, bindingKey } from "../src/tools/binding-studio/domain.js";
-import { Project } from "../src/tools/binding-studio/planner.js";
+import { endpointKey, bindingKey, makeScope } from "../src/tools/binding-studio/domain.js";
+import { GENERIC } from "../src/tools/binding-studio/scenarios.js";
+import { Project, PAIRS } from "../src/tools/binding-studio/planner.js";
 import { rankSuggestions } from "../src/tools/binding-studio/suggest.js";
 import { audit } from "../src/tools/binding-studio/audit.js";
 import { readExport } from "../src/tools/binding-studio/reader.js";
@@ -25,6 +26,8 @@ async function load(names) {
   if (!cache.has(k)) cache.set(k, await createWorkspace(names.map((n) => ({ name: n, bytes: readFileSync(join(FIXTURES, n)) }))));
   return cache.get(k);
 }
+// 4.0 regression numbers cover the Modbus workflows; unit 07 adds application workflows on top.
+const modbusOnly = (suggestions) => suggestions.filter((s) => s.scope.scenario in PAIRS);
 const tally = (list, key) => list.reduce((m, x) => ((m[key(x)] = (m[key(x)] || 0) + 1), m), {});
 const WIRING = new Set([
   "modbus_type_mismatch",
@@ -57,7 +60,7 @@ const site = (names) => ({ skip: !present(names) && "site exports not present" }
 
 test("SITE_A: suggestions and an idempotent plan", site(SITE_A), async () => {
   const ws = await load(SITE_A);
-  const suggestions = rankSuggestions(ws.project);
+  const suggestions = modbusOnly(rankSuggestions(ws.project));
   assert.deepEqual(
     tally(suggestions, (s) => s.scope.scenario),
     { tcp_to_iv: 11, device_status_to_iv: 6 },
@@ -127,7 +130,7 @@ test("SITE_B: the package adds exactly the two missing bindings; audit finds the
   const ws = await load(SITE_B);
   assert.equal(ws.project.objects.size, 724);
   assert.equal(ws.project.bindings.length, 496);
-  const scopes = rankSuggestions(ws.project).map((s) => s.scope);
+  const scopes = modbusOnly(rankSuggestions(ws.project)).map((s) => s.scope);
   assert.equal(scopes.length, 4);
   const { decisions } = preview(ws, scopes);
   assert.deepEqual(
@@ -221,4 +224,65 @@ test("mutation: a bitmask bit wired to an analog variable is caught", site(SITE_
   const report = audit(new Project([{ ...app, bindings: app.bindings.map((e) => (e === toAv ? rewired : e)) }, ...ws.documents.slice(1)]));
   const codes = new Set(report.findings.filter((f) => f.path.join("/") === toAv.destination.path.join("/")).map((f) => f.code));
   assert.deepEqual(codes, new Set(["modbus_type_mismatch", "modbus_name_mismatch"]));
+});
+
+// ---------------------------------------------------------------- unit 07: all application bindings (SITE_C)
+const SITE_C = ["Application for binding.xml", "Modbus for binding.xml"];
+const SITE_C_GRAPHIC = ["Test AHU without bind.xml", "Test AHU with bind.xml"];
+const sameEdge = (a, b) =>
+  a && b && a.source.path.join("/") === b.source.path.join("/") && a.source.property === b.source.property && a.reference === b.reference;
+
+test(
+  "SITE_C: a graphic exported alone is bound like the engineer did, with no wrong proposals",
+  site([...SITE_C, ...SITE_C_GRAPHIC]),
+  async () => {
+    const file = (n) => ({ name: n, bytes: readFileSync(join(FIXTURES, n)) });
+    const truthWs = await createWorkspace([file(SITE_C_GRAPHIC[1]), file(SITE_C[0])]);
+    const truth = new Map(truthWs.documents[0].bindings.map((b) => [endpointKey(b.destination), b]));
+    const ws = await createWorkspace([file(SITE_C_GRAPHIC[0]), file(SITE_C[0])]);
+    const S = ws.documents[0].server;
+    assert.deepEqual(ws.documents[0].location, [...S, "Application", "Graphics"]);
+    const scope = makeScope([...S, "Application"], [...S, "Application", "Graphics"], "point_to_graphic", { matching: "similar" });
+    const mine = preview(ws, [scope]).decisions.filter(
+      (d) => d.destination.path.at(-1) === ws.documents[0].roots[0].at(-1) && d.status === "proposed",
+    );
+    assert.equal(mine.length, 61);
+    assert.deepEqual(
+      mine.filter((d) => !sameEdge(d.binding, truth.get(endpointKey(d.destination)))).map((d) => d.destination.property),
+      [],
+    );
+  },
+);
+
+test("SITE_C: graphics, trend logs, alarms and program inputs are rebuilt from names", site(SITE_C), async () => {
+  const ws = await load(SITE_C);
+  const S = ws.documents[0].server;
+  const app = ws.documents[0];
+  const results = {};
+  for (const [scenario, folder] of [
+    ["point_to_graphic", "Graphics"],
+    ["point_to_trend", "Trend Log"],
+    ["point_to_alarm", "Alarms"],
+    ["point_to_program", "Programs"],
+  ]) {
+    const scope = makeScope([...S, "Application"], [...S, "Application", folder], scenario, { matching: "similar" });
+    const covered = new Set(GENERIC[scenario].destinations(ws.project, scope).map((d) => endpointKey(d.endpoint)));
+    const removed = new Map(
+      app.bindings.filter((b) => covered.has(endpointKey(b.destination))).map((b) => [endpointKey(b.destination), b]),
+    );
+    const project = new Project([
+      { ...app, bindings: app.bindings.filter((b) => !removed.has(endpointKey(b.destination))) },
+      ...ws.documents.slice(1),
+    ]);
+    const proposed = project.plan([scope]).filter((d) => d.status === "proposed");
+    results[scenario] = [proposed.length, proposed.filter((d) => sameEdge(d.binding, removed.get(endpointKey(d.destination)))).length];
+  }
+  // [proposed, equal to the engineer's binding]. Differences are deliberate engineering choices
+  // (an alarm watching a derived "_Mismatch" variable, a trend log TZI logging TI) or "similar" program inputs.
+  assert.deepEqual(results, {
+    point_to_graphic: [105, 105],
+    point_to_trend: [26, 25],
+    point_to_alarm: [43, 37],
+    point_to_program: [43, 41],
+  });
 });

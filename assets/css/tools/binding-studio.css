@@ -363,3 +363,31 @@ table.data.bs-static tbody tr:hover td {
 .bs-nowrap {
   white-space: nowrap;
 }
+
+/* Export location (unit 07) */
+.bs-location {
+  width: 100%;
+  min-width: 16rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-sm);
+}
+.bs-location + small {
+  display: block;
+  margin-top: var(--s-1);
+}
+
+/* Candidate sources in the row drawer */
+.bs-candidates {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.bs-candidates li {
+  display: grid;
+  gap: var(--s-1);
+  justify-items: start;
+}
+.bs-candidates .mono {
+  overflow-wrap: anywhere;
+}

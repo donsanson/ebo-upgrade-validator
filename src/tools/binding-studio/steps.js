@@ -7,7 +7,7 @@ import { pathText } from "./domain.js";
 import { SCENARIOS } from "./planner.js";
 import { SEVERITY_ORDER, CATEGORIES } from "./audit.js";
 import { issueSummary } from "./service.js";
-import { SCENARIO_LABELS, STATUS_LABELS, SEVERITY_LABELS, CATEGORY_LABELS, shortPath } from "./labels.js";
+import { SCENARIO_LABELS, MATCH_LABELS, STATUS_LABELS, SEVERITY_LABELS, CATEGORY_LABELS, shortPath } from "./labels.js";
 import { canExport, stepsOpen } from "./state.js";
 
 export const PAGE = 400;
@@ -106,12 +106,28 @@ export function projectStep(state) {
               </div>`
             : ""
         }
+        ${
+          ws.project?.shadowed.length
+            ? html`<div class="alert">
+                ${icon("info")}
+                <div>
+                  ${ws.project.shadowed.map((x) => {
+                    const doc = (id) => ws.files.find((f) => f.doc.id === id)?.name;
+                    return html`<p>
+                      <strong>${doc(x.by)}</strong> replaces ${x.objects} object${x.objects === 1 ? "" : "s"} of
+                      <strong>${doc(x.document)}</strong>; bindings are written into ${doc(x.by)}.
+                    </p>`;
+                  })}
+                </div>
+              </div>`
+            : ""
+        }
         <div class="table-wrap">
           <table class="data bs-static">
             <thead>
               <tr>
                 <th scope="col">File</th>
-                <th scope="col">Server</th>
+                <th scope="col">Location (folder the export lives in)</th>
                 <th scope="col">Version</th>
                 <th scope="col">Mode</th>
                 <th scope="col" class="num">Objects</th>
@@ -125,7 +141,19 @@ export function projectStep(state) {
                 (f) =>
                   html`<tr>
                     <td><span class="bs-file">${icon("file")}${f.name}</span><small class="muted">${fmtMB(f.bytes.length)}</small></td>
-                    <td class="path">${pathText(f.doc.server)}</td>
+                    <td>
+                      <input
+                        class="input bs-location"
+                        data-change="location"
+                        data-name="${f.name}"
+                        value="${pathText(f.doc.location)}"
+                        aria-label="Location of ${f.name}"
+                        spellcheck="false"
+                      />
+                      <small class="muted"
+                        >${f.located}${f.doc.unresolved.length ? ` · ${f.doc.unresolved.length} references cannot be resolved from here` : ""}</small
+                      >
+                    </td>
                     <td>${f.doc.version}</td>
                     <td>${f.doc.exportMode === "Special" ? tone("ok", "Special") : tone("warn", "Standard")}</td>
                     <td class="num">${fmtInt(f.doc.objects.length)}</td>
@@ -272,9 +300,26 @@ export function rulesStep(state, ui) {
               <option value="normalized" ${d.matching === "normalized" ? html`selected` : ""}>
                 Normalized (case and separators ignored)
               </option>
+              <option value="similar" ${d.matching === "similar" ? html`selected` : ""}>
+                Similar names in the same equipment folder (review each match)
+              </option>
             </select></label
           >
         </div>
+        ${
+          d.scenario === "point_to_alarm"
+            ? html`<label class="bs-field"
+                ><span>Alarm reads</span
+                ><select class="select" data-field="source_property">
+                  ${[
+                    ["auto", "Automatic: Value, or Reliability for EnumerationAlarm _Flt"],
+                    ["Value", "Value"],
+                    ["Reliability", "Reliability (IO points only)"],
+                  ].map(([v, l]) => html`<option value="${v}" ${d.source_property === v ? html`selected` : ""}>${l}</option>`)}
+                </select></label
+              >`
+            : ""
+        }
         ${field(`Source: ${sc.source}`, "source", d.source, { placeholder: "Type to search a full path", list: sourceList })}
         ${field(`Destination: ${sc.destination}`, "destination", d.destination, { placeholder: "Type to search a full path", list: destList })}
         <details class="bs-details" ${ui.detailsOpen ? html`open` : ""}>
@@ -426,7 +471,8 @@ export function reviewStep(state, ui) {
               <th scope="col">Source</th>
               <th scope="col" aria-label="writes to"></th>
               <th scope="col">Destination</th>
-              <th scope="col">Match / reason</th>
+              <th scope="col">Match</th>
+              <th scope="col">Reason</th>
             </tr>
           </thead>
           <tbody>
@@ -454,12 +500,15 @@ export function reviewStep(state, ui) {
                           ${r.source ? html`${path(r.source.path)}${r.source.property !== "Value" ? html` <small class="muted">${r.source.property}</small>` : ""}` : html`<span class="muted">none</span>`}
                         </td>
                         <td class="bs-arrow" aria-hidden="true">${r.source ? icon("arrowRight") : ""}</td>
-                        <td>${path(r.destination.path)}</td>
+                        <td>
+                          ${path(r.destination.path)}${r.destination.property !== "Value" ? html`<br /><small class="mono">${r.destination.property}</small>` : ""}
+                        </td>
+                        <td>${matchBadge(r)}</td>
                         <td class="note">${r.reason}</td>
                       </tr>`,
                   )
                 : html`<tr>
-                    <td colspan="6">
+                    <td colspan="7">
                       <div class="empty">${icon("search")}<strong>No rows match these filters</strong></div>
                     </td>
                   </tr>`
@@ -521,12 +570,43 @@ ${v.diff.split("\n").map((l) => html`<span class="${l.startsWith("@@") ? "hunk" 
     </section>`;
 }
 
+const matchBadge = (r) =>
+  r.match
+    ? tone(
+        r.match.method === "similar" ? "warn" : r.match.method === "explicit" ? "info" : "ok",
+        `${MATCH_LABELS[r.match.method] || r.match.method}${r.match.method === "similar" ? ` ${r.match.score}` : ""}`,
+      )
+    : r.candidates.length && r.status !== "already_bound" && r.status !== "occupied"
+      ? html`<small class="muted">${r.candidates.length} candidate${r.candidates.length === 1 ? "" : "s"}</small>`
+      : "";
+
 export function decisionDetail(r) {
+  const choosable = r.rule !== undefined && r.status !== "already_bound" && r.status !== "occupied";
   const settings = Object.entries(r.attributes)
     .filter(([k]) => k !== "Object")
     .map(([k, v]) => `${k}=${v}`)
     .join("  ");
   return html`<dl class="bs-detail">
+    ${
+      r.candidates.length && choosable
+        ? html`<dt>Candidates</dt>
+            <dd>
+              <ol class="bs-candidates">
+                ${r.candidates.map(
+                  (c) =>
+                    html`<li>
+                      <span class="mono">${c.path}</span>
+                      <small class="muted">${MATCH_LABELS[c.method] || c.method} · score ${c.score}</small>
+                      <button class="btn" data-action="choose" data-rule="${r.rule}" data-label="${r.label}" data-path="${c.path}">
+                        Use this source
+                      </button>
+                    </li>`,
+                )}
+              </ol>
+              <small class="muted">Your choice is saved in the rule (explicit map) and kept in the mapping file.</small>
+            </dd>`
+        : ""
+    }
     <dt>Status</dt>
     <dd>${statusBadge(r.status)} ${r.reason}</dd>
     <dt>Destination</dt>

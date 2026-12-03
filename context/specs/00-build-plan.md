@@ -10,10 +10,11 @@ Units in build order. Each has a spec in this folder; implement only against its
 | 04 | Safe XML core | `src/core/xml.js`: strict scanner, tree, byte-exact offsets, limits; `src/core/hash.js` | 03 | Done |
 | 05 | Binding Studio engine | Port of the 4.0 engine to JS (domain, reader, matching, planner, suggest, audit, patcher, service) + bug fixes + tests incl. site acceptance | 04 | Done |
 | 06 | Binding Studio screen | Tool registration, four steps (Project, Rules, Review & export, Validate all), CSV/ZIP/mapping downloads | 05 | Done |
-| 07 | Backend foundation | API service, database, migrations, secrets management, audit log; static tools keep working without it | needs hosting decision | Later (not started) |
-| 08 | Authentication and roles | Sign-in (enterprise SSO), `admin` / `engineer` roles, role-gated registry, sessions | 07 | Later (not started) |
-| 09 | AI integration layer | Provider-agnostic model gateway (cloud APIs + local models), tool calling against tool engines, guardrails, agent harness, evals, key management server-side | 07, 08 | Later (not started) |
+| 07 | Binding Studio: all bindings | Export location + shadowing, scenario table (IO, alarms, trends, programs, graphics), similar-name matching, candidate picker | 06 | Done |
+| 08 | Backend foundation | API service, database, migrations, secrets management, audit log; static tools keep working without it | needs hosting decision | Later (not started) |
+| 09 | Authentication and roles | Sign-in (enterprise SSO), `admin` / `engineer` roles, role-gated registry, sessions | 08 | Later (not started) |
+| 10 | AI integration layer | Provider-agnostic model gateway (cloud APIs + local models), tool calling against tool engines, guardrails, agent harness, evals, key management server-side | 08, 09 | Later (not started) |
 
-Scaling requirements for units 07–09 are recorded in `../architecture.md` ("Scaling plan") and must be designed in before those units start.
+Scaling requirements for units 08–10 are recorded in `../architecture.md` ("Scaling plan") and must be designed in before those units start.
 
 Ordering rules applied: dependencies first (the engine needs the XML core; the screen needs the engine); engine before screen; each unit ends with a verifiable result (tests or a working screen).
