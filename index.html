@@ -1,105 +1,58 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EBO Upgrade Validator</title>
-  <meta name="description" content="Compare Building Operation backups (.xbk) from before and after an SBO to EBO upgrade. Runs entirely in your browser - files are never uploaded.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/app.css">
-</head>
-<body>
-  <header class="topbar">
-    <div class="wrap topbar-inner">
-      <div class="brand">
-        <img src="assets/icon.svg" alt="" width="28" height="28">
-        <div>
-          <h1>EBO Upgrade Validator</h1>
-          <p>Prove nothing was lost when a SmartStruxure / EcoStruxure server was upgraded.</p>
-        </div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BMS Tools</title>
+    <meta
+      name="description"
+      content="Engineering tools for Building Operation projects. Validate an SBO to EBO upgrade from the server backups. Runs entirely in your browser; files are never uploaded."
+    />
+    <meta name="theme-color" content="#169e49" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="icon" href="assets/brand/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+    <link rel="stylesheet" href="assets/css/tokens.css" />
+    <link rel="stylesheet" href="assets/css/base.css" />
+    <link rel="stylesheet" href="assets/css/components.css" />
+    <link rel="stylesheet" href="assets/css/shell.css" />
+    <link rel="stylesheet" href="assets/css/tools/upgrade-validator.css" />
+  </head>
+  <body>
+    <a class="visually-hidden" href="#app-main">Skip to content</a>
+    <header class="app-header">
+      <div class="app-header-inner">
+        <a class="brand" href="#/" aria-label="BMS Tools home">
+          <img src="assets/brand/wizard-logo.png" alt="wizard" width="109" height="35" />
+          <span class="brand-suite">BMS Tools</span>
+        </a>
+        <nav class="app-nav" id="app-nav" aria-label="Tools"></nav>
+        <p class="privacy">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z" />
+            <path d="M9 12l2 2 4-4" /></svg
+          ><span>Files never leave this computer</span>
+        </p>
       </div>
-      <span class="privacy-pill" title="All processing happens locally in this browser tab. Nothing is sent to any server.">🔒 Files never leave your computer</span>
-    </div>
-  </header>
-
-  <main class="wrap">
-    <section class="card" aria-labelledby="step1">
-      <h2 id="step1"><span class="step">1</span> Choose the two server backups</h2>
-      <p class="muted">Use the <code>.xbk</code> backup of the <strong>same server</strong> taken before the upgrade and after it.</p>
-      <div class="drops">
-        <label class="drop" id="drop-old" data-side="old">
-          <input type="file" accept=".xbk,.zip" hidden>
-          <span class="drop-tag old">BEFORE upgrade</span>
-          <span class="drop-empty">Drop the old backup here<br><small>or click to browse</small></span>
-          <div class="drop-info" hidden></div>
-        </label>
-        <div class="arrow" aria-hidden="true">→</div>
-        <label class="drop" id="drop-new" data-side="new">
-          <input type="file" accept=".xbk,.zip" hidden>
-          <span class="drop-tag new">AFTER upgrade</span>
-          <span class="drop-empty">Drop the new backup here<br><small>or click to browse</small></span>
-          <div class="drop-info" hidden></div>
-        </label>
-      </div>
-      <div id="pair-warnings" class="warnings" hidden></div>
-    </section>
-
-    <section class="card" aria-labelledby="step2">
-      <h2 id="step2"><span class="step">2</span> Validate</h2>
-      <div class="options">
-        <label><input type="checkbox" id="opt-system" checked> Include the <code>System</code> folder <small class="muted">(changes by design between versions; severities lowered one level)</small></label>
-        <label><input type="checkbox" id="opt-vars" checked> Compare stored values of variables <small class="muted">(AV/BV values, program variables)</small></label>
-        <label><input type="checkbox" id="opt-matches" checked> Include matching rows in the Excel report <small class="muted">(full side-by-side evidence)</small></label>
-      </div>
-      <div class="actions">
-        <button id="btn-run" class="btn primary" disabled>Validate upgrade</button>
-        <button id="btn-xlsx" class="btn" disabled>⬇ Download Excel report</button>
-        <span id="status" class="status" role="status" aria-live="polite"></span>
-      </div>
-      <div class="progress" hidden><div></div></div>
-    </section>
-
-    <section id="results" hidden>
-      <div id="verdict" class="verdict"></div>
-      <div id="kpis" class="kpis"></div>
-      <div class="card">
-        <h2>Results by category</h2>
-        <div class="table-scroll"><table id="cat-table" class="grid compact"></table></div>
-      </div>
-      <div class="card">
-        <div class="tabs" role="tablist" id="tabs"></div>
-        <div class="filters">
-          <input type="search" id="f-search" placeholder="Filter by path, property, value…" aria-label="Filter rows">
-          <select id="f-sev" aria-label="Severity">
-            <option value="issues">Issues only (Critical → Low)</option>
-            <option value="all">All rows</option>
-            <option value="Critical">Critical</option>
-            <option value="High">High</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
-            <option value="Info">Info</option>
-            <option value="OK">OK</option>
-          </select>
-          <select id="f-cat" aria-label="Category"><option value="">All categories</option></select>
-          <span id="f-count" class="muted"></span>
-        </div>
-        <div class="table-scroll tall"><table id="data-table" class="grid"></table></div>
-        <button id="btn-more" class="btn small" hidden>Show more rows</button>
-      </div>
-    </section>
-
-    <dialog id="detail">
-      <form method="dialog" class="detail-head"><h3 id="detail-title"></h3><button class="btn small" aria-label="Close">✕</button></form>
-      <div id="detail-body"></div>
-    </dialog>
-  </main>
-
-  <footer class="wrap footer">
-    <p><strong>Privacy:</strong> backups are opened with JavaScript inside this page. No upload, no analytics, no external requests. You can verify this in your browser's network tab, or <a href="README.md">run it offline</a>.</p>
-    <p class="muted">Independent engineering tool, not affiliated with or endorsed by Schneider Electric. SmartStruxure and EcoStruxure are trademarks of their respective owner. Always confirm results on the live system before signing off an upgrade. <span id="app-version"></span></p>
-  </footer>
-
-  <script src="src/app.js" type="module"></script>
-</body>
+    </header>
+    <section class="tool-band" id="tool-band" aria-live="polite"></section>
+    <main class="app-main" id="app-main" tabindex="-1"></main>
+    <footer class="app-footer">
+      <p>
+        <strong>Privacy:</strong> backups are opened with JavaScript inside this page. There is no upload, no analytics and no external
+        request; the page's security policy blocks them. You can also run the tools offline (see README).
+      </p>
+      <p>
+        Independent engineering tools, not affiliated with or endorsed by Schneider Electric. SmartStruxure, EcoStruxure and Building
+        Operation are trademarks of their respective owner. Always confirm results on the live system before signing off.
+        <span id="app-version"></span>
+      </p>
+    </footer>
+    <noscript><p class="app-main">These tools need JavaScript, which runs only inside this page.</p></noscript>
+    <script type="module" src="src/shell/main.js"></script>
+  </body>
 </html>

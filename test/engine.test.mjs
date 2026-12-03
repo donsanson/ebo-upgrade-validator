@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nodeEnv } from "../tools/node-env.mjs";
-import { openBackup } from "../src/xbk.js";
-import { loadSnapshot } from "../src/model.js";
-import { compareSnapshots } from "../src/compare.js";
-import { buildWorkbook, issueRows } from "../src/report.js";
-import { diffLines, valueKey } from "../src/util.js";
+import { nodeEnv } from "../scripts/node-env.mjs";
+import { openBackup } from "../src/core/xbk.js";
+import { loadSnapshot } from "../src/core/model.js";
+import { compareSnapshots } from "../src/tools/upgrade-validator/compare.js";
+import { buildWorkbook, issueRows } from "../src/tools/upgrade-validator/report.js";
+import { diffLines, valueKey } from "../src/core/util.js";
 import { makeBackup } from "./fixture.mjs";
 
 const env = await nodeEnv();
@@ -15,7 +15,8 @@ async function run(oldV, newV, opts) {
   const a = await openBackup(await makeBackup(env, { revision: "1.9.2.45", udtType: "private.Cabc123", ...base, ...oldV }), "old.xbk", env);
   const b = await openBackup(await makeBackup(env, { revision: "7.1.1.132", udtType: "udt.x.abc999", ...base, ...newV }), "new.xbk", env);
   const r = await compareSnapshots(await loadSnapshot(a), await loadSnapshot(b), opts);
-  a.close(); b.close();
+  a.close();
+  b.close();
   return r;
 }
 

@@ -38,7 +38,11 @@ function parseMarkers(names, info) {
 
 async function maybeGunzip(bytes, env) {
   if (bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
-    try { return await env.gunzip(bytes); } catch { return bytes; }
+    try {
+      return await env.gunzip(bytes);
+    } catch {
+      return bytes;
+    }
   }
   return bytes;
 }
@@ -57,15 +61,20 @@ export async function openBackup(data, fileName, env, onProgress = () => {}) {
   }
   const names = Object.keys(zip.files);
   const info = {
-    fileName, serverName: "", serverPath: "", revision: "", backupTime: "",
-    serverType: "", serial: "", product: "Unknown", dbSize: 0,
+    fileName,
+    serverName: "",
+    serverPath: "",
+    revision: "",
+    backupTime: "",
+    serverType: "",
+    serial: "",
+    product: "Unknown",
+    dbSize: 0,
   };
   parseMarkers(names, info);
   const dbFile = zip.file(DB_MEMBER);
   if (!dbFile) {
-    throw new BackupError(
-      `${fileName}: no ${DB_MEMBER} inside. This does not look like a Building Operation server backup.`,
-    );
+    throw new BackupError(`${fileName}: no ${DB_MEMBER} inside. This does not look like a Building Operation server backup.`);
   }
   onProgress(`Reading database from ${fileName}`);
   const dbBytes = await dbFile.async("uint8array");
@@ -83,10 +92,13 @@ export async function openBackup(data, fileName, env, onProgress = () => {}) {
   const add = (z, member) => {
     const base = member.split("/").pop();
     let stem, key;
-    if (base.endsWith(".xml")) { stem = base.slice(0, -4); key = "xml"; }
-    else if (base.endsWith(".cdata") && base.includes("___")) {
+    if (base.endsWith(".xml")) {
+      stem = base.slice(0, -4);
+      key = "xml";
+    } else if (base.endsWith(".cdata") && base.includes("___")) {
       const i = base.indexOf("___");
-      stem = base.slice(0, i); key = base.slice(i + 3, -6);
+      stem = base.slice(0, i);
+      key = base.slice(i + 3, -6);
     } else return;
     const e = udt.get(stem.toLowerCase()) || {};
     if (!e[key] || e[key].nested) e[key] = { zip: z, name: member, nested: z !== zip };
@@ -98,12 +110,14 @@ export async function openBackup(data, fileName, env, onProgress = () => {}) {
       try {
         const inner = await env.JSZip.loadAsync(await zip.file(n).async("uint8array"));
         for (const iname of Object.keys(inner.files)) if (!inner.files[iname].dir) add(inner, iname);
-      } catch { /* ignore unreadable nested archive */ }
+      } catch {
+        /* ignore unreadable nested archive */
+      }
     } else add(zip, n);
   }
 
   async function udtContent(typeName) {
-    let stem = typeName.split(".").pop().toLowerCase();
+    const stem = typeName.split(".").pop().toLowerCase();
     const cands = typeName.startsWith("private.") ? [stem, stem.replace(/^c/, "")] : [stem];
     for (const s of cands) {
       const e = udt.get(s);

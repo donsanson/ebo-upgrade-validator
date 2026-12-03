@@ -5,10 +5,16 @@ import { formatTimestamp, prettyNumber, valueKey, xmlUnescape, base64ToText } fr
 
 const PROPERTY_CLASS = { 0: "Parameter", 1: "Reference", 2: "Property reference", 3: "Reference list", 6: "Variable" };
 const PLATFORM_MEMBERS = [
-  "Complete", "File", "CompilerVersion", "GhostObjectGUID", "SimulationMode", "TypeVersion",
-  "Zoning", "VariableUpdateMode",
+  "Complete",
+  "File",
+  "CompilerVersion",
+  "GhostObjectGUID",
+  "SimulationMode",
+  "TypeVersion",
+  "Zoning",
+  "VariableUpdateMode",
 ];
-const SI_PREFIX ={ "-12": "p", "-9": "n", "-6": "µ", "-3": "m", "-2": "c", "-1": "d", 1: "da", 2: "h", 3: "k", 6: "M", 9: "G" };
+const SI_PREFIX = { "-12": "p", "-9": "n", "-6": "µ", "-3": "m", "-2": "c", "-1": "d", 1: "da", 2: "h", 3: "k", 6: "M", 9: "G" };
 
 function rows(db, sql, params = []) {
   const st = db.prepare(sql);
@@ -32,18 +38,23 @@ export function classify(path, type, ancestors) {
   if (path === "/System" || path.startsWith("/System/")) return "System";
   if (type.startsWith("io.point.") || has("io.point.IOPoint")) return "IO Points";
   if (type.startsWith("io.")) return "IO Modules";
-  if (has("script.Program")) return "Script Programs";
+  if (has("script.Program") || [...ancestors, type].some((a) => a.startsWith("bacnet.b3.script."))) return "Script Programs";
   if (has("menta.Program")) return "Function Block Programs";
   if (has("tgml.TGML")) return "Graphics";
   if (type.startsWith("server.point.")) return "Values";
   if (type.startsWith("alarm.")) return "Alarms";
   if (type.startsWith("trend.view.")) return "Trend Charts";
   if (type.startsWith("trend.")) return "Trend Logs";
-  if (type.startsWith("schedule.") || type.startsWith("system.schedulecommon.") ||
-      type === "system.bacnetcommon.DateRange" || type.startsWith("calendar.")) return "Schedules";
+  if (
+    type.startsWith("schedule.") ||
+    type.startsWith("system.schedulecommon.") ||
+    type === "system.bacnetcommon.DateRange" ||
+    type.startsWith("calendar.")
+  )
+    return "Schedules";
   if (type === "system.base.Folder") return "Folders";
+  if (type.startsWith("modbus.") || type.includes(".modbus.")) return "Modbus";
   if (type.startsWith("bacnet.")) return "BACnet";
-  if (type.startsWith("modbus.")) return "Modbus";
   if (type.startsWith("lon")) return "LonWorks";
   return "Other";
 }
@@ -54,11 +65,15 @@ export function classify(path, type, ancestors) {
  */
 export async function loadSnapshot(backup, onProgress = () => {}) {
   const { db, info } = backup;
-  const tick = async (msg) => { onProgress(`${info.fileName}: ${msg}`); await new Promise((r) => setTimeout(r, 0)); };
+  const tick = async (msg) => {
+    onProgress(`${info.fileName}: ${msg}`);
+    await new Promise((r) => setTimeout(r, 0));
+  };
 
   // ---------- types ----------
   await tick("reading type definitions");
-  const typeById = new Map(), typeByName = new Map();
+  const typeById = new Map(),
+    typeByName = new Map();
   for (const [id, name, base, display] of rows(db, "select Id, Name, Base, DisplayName from ObjectType")) {
     const t = { id, name, base, display, ancestors: new Set(), props: null };
     typeById.set(id, t);
@@ -66,7 +81,8 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
     typeByName.set(name.toLowerCase(), typeByName.get(name.toLowerCase()) || t);
   }
   for (const [child, anc] of rows(db, "select ChildId, AncestorId from ObjectTypeAncestor")) {
-    const c = typeById.get(child), a = typeById.get(anc);
+    const c = typeById.get(child),
+      a = typeById.get(anc);
     if (c && a && c !== a) c.ancestors.add(a.name);
   }
   const typeOf = (name) => typeByName.get(name) || typeByName.get(name.toLowerCase()) || null;
@@ -78,13 +94,14 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
   const unitName = (unitId) => {
     if (unitId === null || unitId === undefined) return "";
     const u = unitId >>> 0;
-    const low = u & 0xffff, cat = (u >>> 16) & 0xff;
+    const low = u & 0xffff,
+      cat = (u >>> 16) & 0xff;
     let prefix = (u >>> 24) & 0xff;
     if (prefix > 127) prefix -= 256;
     if (cat === 1) return "";
     const base = units.get(cat * 65536 + low);
     if (base === undefined) return `unit#${unitId}`;
-    return (prefix ? SI_PREFIX[prefix] ?? `e${prefix}` : "") + base;
+    return (prefix ? (SI_PREFIX[prefix] ?? `e${prefix}`) : "") + base;
   };
   const propTypes = new Map();
   for (const [id, name, base, enumType] of rows(db, "select Id, Name, Base, EnumType from PropertyType"))
@@ -95,7 +112,8 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
     enumItemsById.get(ptid).set(value, name);
   }
   const enumName = (typeName, v) => {
-    let pt = propTypes.get(typeName), guard = 0;
+    let pt = propTypes.get(typeName),
+      guard = 0;
     while (pt && guard++ < 10) {
       const items = enumItemsById.get(pt.id);
       if (items && items.size) return items.get(v);
@@ -111,7 +129,7 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
     if (dataType === 4 || dataType === 5) v = rv;
     else if (dataType === 7) return { display: formatTimestamp(iv), key: "t:" + iv, value: iv, timestamp: true };
     else if (dataType === 1 || dataType === 2 || dataType === 3) v = iv;
-    else v = sv ?? (iv ?? rv);
+    else v = sv ?? iv ?? rv;
     if (v === null || v === undefined) return { display: "<empty>", key: "null", value: null };
     if (typeof v === "number") {
       if (typeName === "system.pt.Boolean") {
@@ -139,20 +157,29 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
     if (type.props) return type.props;
     const m = new Map();
     const load = (t) => {
-      for (const r of rows(db,
+      for (const r of rows(
+        db,
         "select Name, DisplayName, PropertyClass, TypeName, UnitId, InitValue, InitValueDataType, IsInitValueNull, VRTInitValue, VRTInitValueDataType, IsVRTInitValueNull from Property where ObjectTypeId=?",
-        [t.id])) {
+        [t.id],
+      )) {
         const [name, disp, cls, tn, unit, iv, ivdt, ivnull, vrt, vrtdt, vrtnull] = r;
         if (m.has(name)) continue;
         const useVrt = cls === 6 && !vrtnull && vrt !== null;
         m.set(name, {
-          name, display: disp || name, cls, typeName: tn, unitId: unit,
+          name,
+          display: disp || name,
+          cls,
+          typeName: tn,
+          unitId: unit,
           dflt: useVrt ? decodeDefault(vrt, vrtdt, false, tn) : decodeDefault(iv, ivdt, ivnull, tn),
         });
       }
     };
     load(type);
-    for (const an of type.ancestors) { const at = typeOf(an); if (at) load(at); }
+    for (const an of type.ancestors) {
+      const at = typeOf(an);
+      if (at) load(at);
+    }
     type.props = m;
     return m;
   };
@@ -160,14 +187,16 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
   // ---------- object tree ----------
   await tick("building object tree");
   const all = rows(db, "select Id, ParentId, TypeName, NAME, DESCR from ObjectInstance");
-  const byIdRaw = new Map(), kids = new Map();
+  const byIdRaw = new Map(),
+    kids = new Map();
   for (const r of all) {
     byIdRaw.set(r[0], r);
     if (!kids.has(r[1])) kids.set(r[1], []);
     kids.get(r[1]).push(r);
   }
-  let root = all.find((r) => r[3] === "~" && r[1] === 0 && String(r[2]).startsWith("server."))
-          || all.find((r) => r[1] === 0 && String(r[2]).startsWith("server."));
+  const root =
+    all.find((r) => r[3] === "~" && r[1] === 0 && String(r[2]).startsWith("server.")) ||
+    all.find((r) => r[1] === 0 && String(r[2]).startsWith("server."));
   if (!root) throw new Error(`${info.fileName}: could not find the server root object.`);
 
   const objects = new Map(); // path -> obj
@@ -176,10 +205,16 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
     const t = typeOf(r[2]);
     const ancestors = t ? t.ancestors : new Set();
     const o = {
-      id: r[0], parentId: r[1], path, name: path === "/" ? (info.serverName || "Server") : (r[3] ?? ""),
-      type: r[2] ?? "", descr: r[4] ?? "",
-      typeDisplay: t?.display || "", base: t?.base || "",
-      ancestors, placeholder: String(r[2]).startsWith("system.placeholder."),
+      id: r[0],
+      parentId: r[1],
+      path,
+      name: path === "/" ? info.serverName || "Server" : (r[3] ?? ""),
+      type: r[2] ?? "",
+      descr: r[4] ?? "",
+      typeDisplay: t?.display || "",
+      base: t?.base || "",
+      ancestors,
+      placeholder: String(r[2]).startsWith("system.placeholder."),
     };
     o.category = classify(path, o.type, ancestors);
     objects.set(path, o);
@@ -216,7 +251,8 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
   const resolvePath = (id) => {
     if (byId.has(id)) return byId.get(id).path;
     const parts = [];
-    let cur = id, guard = 0;
+    let cur = id,
+      guard = 0;
     while (guard++ < 200) {
       if (netPaths.has(cur)) return normalizeNet(netPaths.get(cur) + (parts.length ? "/" + parts.reverse().join("/") : ""));
       if (byId.has(cur)) return byId.get(cur).path.replace(/\/$/, "") + "/" + parts.reverse().join("/");
@@ -236,16 +272,24 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
   await tick("reading property values");
   const props = new Map(); // objId -> Map(name -> pv)
   const propNameById = new Map();
-  const getMap = (oid) => { if (!props.has(oid)) props.set(oid, new Map()); return props.get(oid); };
-  for (const r of rows(db,
-    "select Id, ObjectInstanceId, Name, PropertyClass, TypeName, UnitId, DataType, IntValue, RealValue, StringValue, NullIs from PropertyInstance")) {
+  const getMap = (oid) => {
+    if (!props.has(oid)) props.set(oid, new Map());
+    return props.get(oid);
+  };
+  for (const r of rows(
+    db,
+    "select Id, ObjectInstanceId, Name, PropertyClass, TypeName, UnitId, DataType, IntValue, RealValue, StringValue, NullIs from PropertyInstance",
+  )) {
     const [pid, oid, name, cls, tn, unit, dt, iv, rv, sv, nul] = r;
     propNameById.set(pid, name);
     if (!byId.has(oid)) continue;
     const d = decode(dt, iv, rv, sv, nul, tn);
     getMap(oid).set(name, { name, cls, typeName: tn, unitId: unit, unit: unitName(unit), ...d, source: "configured" });
   }
-  for (const r of rows(db, "select ObjectInstanceId, Name, DataType, IntValue, RealValue, StringValue, NullIs from ConfiguredVariableValue")) {
+  for (const r of rows(
+    db,
+    "select ObjectInstanceId, Name, DataType, IntValue, RealValue, StringValue, NullIs from ConfiguredVariableValue",
+  )) {
     const [oid, name, dt, iv, rv, sv, nul] = r;
     const o = byId.get(oid);
     if (!o) continue;
@@ -255,9 +299,13 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
     const tn = prev?.typeName || def?.typeName || "";
     const d = decode(dt, iv, rv, sv, nul, tn);
     m.set(name, {
-      name, cls: prev?.cls ?? def?.cls ?? 6, typeName: tn,
-      unitId: prev?.unitId ?? def?.unitId, unit: unitName(prev?.unitId ?? def?.unitId),
-      ...d, source: "value",
+      name,
+      cls: prev?.cls ?? def?.cls ?? 6,
+      typeName: tn,
+      unitId: prev?.unitId ?? def?.unitId,
+      unit: unitName(prev?.unitId ?? def?.unitId),
+      ...d,
+      source: "value",
     });
   }
   if (hasTable(db, "ForcedVariables")) {
@@ -274,18 +322,28 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
     const def = propDefs(typeOf(o.type)).get(name);
     if (inst) return { ...inst, display: inst.display, label: def?.display || name, defined: true };
     if (name.endsWith(" [Forced]")) return { defined: false, display: "(not forced)", key: "notforced", label: name };
-    if (def) return {
-      name, cls: def.cls, typeName: def.typeName, unitId: def.unitId, unit: unitName(def.unitId),
-      ...def.dflt, source: "default", label: def.display, defined: true,
-    };
+    if (def)
+      return {
+        name,
+        cls: def.cls,
+        typeName: def.typeName,
+        unitId: def.unitId,
+        unit: unitName(def.unitId),
+        ...def.dflt,
+        source: "default",
+        label: def.display,
+        defined: true,
+      };
     return { defined: false, display: "(property does not exist)", key: "absent", label: name };
   };
 
   // ---------- bindings ----------
   await tick("reading bindings");
   const bindings = [];
-  for (const r of rows(db,
-    "select SubjectId, SubjectPropertyId, TargetId, TargetProperty, Disabled, ValidState, InvalidCode, TransferRate from BindingEntry")) {
+  for (const r of rows(
+    db,
+    "select SubjectId, SubjectPropertyId, TargetId, TargetProperty, Disabled, ValidState, InvalidCode, TransferRate from BindingEntry",
+  )) {
     const [sid, spid, tid, tprop, disabled, valid, invalid, rate] = r;
     if (!byId.has(sid)) continue;
     const target = resolvePath(tid);
@@ -300,7 +358,10 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
       // Objects on other servers are never inside this backup, so only
       // local placeholders count as unresolved.
       unresolved: !external && isPlaceholderId(tid),
-      disabled: !!disabled, validState: valid, invalidCode: invalid, transferRate: rate,
+      disabled: !!disabled,
+      validState: valid,
+      invalidCode: invalid,
+      transferRate: rate,
     });
   }
 
@@ -308,9 +369,14 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
   await tick("reading programs and graphics");
   const content = new Map(); // objId -> {kind, text?, files?, iface}
   for (const o of byId.values()) {
-    const kind = o.category === "Script Programs" ? "Script" :
-      o.category === "Function Block Programs" ? "Function Block" :
-      o.category === "Graphics" ? "Graphic" : null;
+    const kind =
+      o.category === "Script Programs"
+        ? "Script"
+        : o.category === "Function Block Programs"
+          ? "Function Block"
+          : o.category === "Graphics"
+            ? "Graphic"
+            : null;
     if (!kind) continue;
     const c = { kind, available: false, text: null, files: {}, iface: [] };
     // Interface: inputs/outputs/public variables of the program type
@@ -344,7 +410,12 @@ export async function loadSnapshot(backup, onProgress = () => {}) {
   }
 
   return {
-    info, objects, byId, props, bindings, content,
+    info,
+    objects,
+    byId,
+    props,
+    bindings,
+    content,
     effective,
     propNames: (o) => new Set(props.get(o.id)?.keys() || []),
     propClassName: (cls) => PROPERTY_CLASS[cls] ?? (cls === undefined ? "" : String(cls)),

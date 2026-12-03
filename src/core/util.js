@@ -55,7 +55,10 @@ export function formatTimestamp(raw) {
   if (!Number.isFinite(d.getTime()) || d.getUTCFullYear() < 1971 || d.getUTCFullYear() > 2200) {
     return String(raw);
   }
-  return d.toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  return d
+    .toISOString()
+    .replace("T", " ")
+    .replace(/\.\d+Z$/, " UTC");
 }
 
 export function prettyNumber(n, typeName) {
@@ -78,11 +81,7 @@ export function diffLines(aText, bText, maxCells = 6_000_000) {
   let pre = 0;
   while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
   let suf = 0;
-  while (
-    suf < a.length - pre &&
-    suf < b.length - pre &&
-    a[a.length - 1 - suf] === b[b.length - 1 - suf]
-  ) suf++;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
   const A = a.slice(pre, a.length - suf);
   const B = b.slice(pre, b.length - suf);
   const rows = [];
@@ -93,34 +92,46 @@ export function diffLines(aText, bText, maxCells = 6_000_000) {
     A.forEach((x, i) => mid.push({ op: "-", a: x, ai: pre + i + 1 }));
     B.forEach((x, i) => mid.push({ op: "+", b: x, bi: pre + i + 1 }));
   } else {
-    const n = A.length, m = B.length;
+    const n = A.length,
+      m = B.length;
     const w = m + 1;
     const dp = new Uint32Array((n + 1) * w);
     for (let i = n - 1; i >= 0; i--)
       for (let j = m - 1; j >= 0; j--)
-        dp[i * w + j] = A[i] === B[j] ? dp[(i + 1) * w + j + 1] + 1
-          : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
-    let i = 0, j = 0;
+        dp[i * w + j] = A[i] === B[j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+    let i = 0,
+      j = 0;
     while (i < n || j < m) {
       if (i < n && j < m && A[i] === B[j]) {
-        mid.push({ op: "=", a: A[i], b: B[j], ai: pre + i + 1, bi: pre + j + 1 }); i++; j++;
+        mid.push({ op: "=", a: A[i], b: B[j], ai: pre + i + 1, bi: pre + j + 1 });
+        i++;
+        j++;
       } else if (j < m && (i >= n || dp[i * w + j + 1] >= dp[(i + 1) * w + j])) {
-        mid.push({ op: "+", b: B[j], bi: pre + j + 1 }); j++;
+        mid.push({ op: "+", b: B[j], bi: pre + j + 1 });
+        j++;
       } else {
-        mid.push({ op: "-", a: A[i], ai: pre + i + 1 }); i++;
+        mid.push({ op: "-", a: A[i], ai: pre + i + 1 });
+        i++;
       }
     }
   }
   // Pair runs of '-' followed by '+' into '~'.
   for (let k = 0; k < mid.length;) {
-    if (mid[k].op === "=") { rows.push(mid[k]); k++; continue; }
-    const dels = [], adds = [];
+    if (mid[k].op === "=") {
+      rows.push(mid[k]);
+      k++;
+      continue;
+    }
+    const dels = [],
+      adds = [];
     while (k < mid.length && mid[k].op !== "=") {
-      (mid[k].op === "-" ? dels : adds).push(mid[k]); k++;
+      (mid[k].op === "-" ? dels : adds).push(mid[k]);
+      k++;
     }
     const n = Math.max(dels.length, adds.length);
     for (let t = 0; t < n; t++) {
-      const d = dels[t], ad = adds[t];
+      const d = dels[t],
+        ad = adds[t];
       if (d && ad) rows.push({ op: "~", a: d.a, ai: d.ai, b: ad.b, bi: ad.bi });
       else rows.push(d || ad);
     }
@@ -158,15 +169,16 @@ export function xmlUnescape(s) {
   return s
     .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 }
 
 export function base64ToText(b64) {
   const clean = b64.replace(/[^A-Za-z0-9+/=]/g, "");
-  const bin = typeof atob === "function"
-    ? atob(clean)
-    : Buffer.from(clean, "base64").toString("binary");
+  const bin = typeof atob === "function" ? atob(clean) : Buffer.from(clean, "base64").toString("binary");
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return decodeText(bytes);

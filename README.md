@@ -1,105 +1,117 @@
-# EBO Upgrade Validator
+# BMS Tools
 
-Validate a Building Operation server upgrade (for example **SmartStruxure 1.9 → EcoStruxure Building Operation 7.x**) by comparing the server backup taken **before** the upgrade with the one taken **after** it.
+Browser-based engineering tools for Building Operation (EcoStruxure / SmartStruxure) projects. The first tool is the **Upgrade Validator**.
 
-Drop in the two `.xbk` files and the validator checks every object, property value, binding, program and graphic. It shows a side-by-side result in the browser and exports a full **Excel report** with every mismatch highlighted.
+> **Your backups never leave your computer.** Files are opened with JavaScript inside the browser tab. There is no upload, no server-side processing, no analytics and no third-party script (libraries are bundled in `vendor/`). The page's Content-Security-Policy blocks outgoing connections.
 
-> **Your backups never leave your computer.** The page reads the `.xbk` files with JavaScript inside the browser tab. There is no upload, no server-side processing, no analytics and no third-party scripts (all libraries are bundled in `vendor/`). The page's Content-Security-Policy blocks outgoing connections.
+## Upgrade Validator
 
-## What it checks
+Validate a server upgrade (for example **SmartStruxure 1.9 → EcoStruxure Building Operation 7.x**) by comparing the `.xbk` backup taken **before** the upgrade with the one taken **after** it.
 
-| Area | How |
-|---|---|
-| **Objects** | Every object under the server (Application, IO Bus, System, …) is matched by path. Reports objects missing after the upgrade, objects added, objects moved, type changes and description changes. |
-| **Property values** | Every configured property is compared with its effective value on the other side (configured value or type default). Units, enumerations (e.g. `In2`), timestamps and references are decoded, and float/double storage differences are tolerated. |
-| **Variables** | Stored values of AV/BV/MV and program variables, plus **forced/overridden** values. |
-| **Bindings** | Every binding (bound property → source object/property) is compared, including ones that no longer resolve. |
-| **Script programs** | The script source is decoded from the backup and compared line by line. Differences are shown as a code diff. |
-| **Function block programs** | Program files (AUT/BIN/mapping) are compared byte for byte, and text files line by line. The user-defined inputs/outputs are compared too. |
-| **Graphics (TGML)** | Graphic content is compared. |
-| **IO points** | A dedicated side-by-side sheet showing module, channel, electrical range, engineering range and unit before vs after. |
-| **Unresolved references** | Paths that bindings point to but that don't exist on the server. |
+It does three things:
+
+1. **Fills in the Database Validation Check List automatically.** Each of the 18 sign-off criteria gets a status (OK / NOK / Site test / N/A), a remark and the evidence behind it.
+2. **Checks every point.** For every IO point, value object and BACnet/Modbus point, it compares every property, the stored value, forcing, the bindings into it and the bindings that read from it.
+3. **Exports an Excel report.** The first sheet is the filled check list in the same layout as the sign-off form, followed by the evidence and full side-by-side sheets.
+
+### The check list
+
+| # | Group | Check | How it is evaluated |
+|---|---|---|---|
+| 1 | AS-P | AS-P configuration and basic settings | Version, platform, time zone and NTP, IP/subnet/gateway/DNS, Enterprise Server membership |
+| 2 | AS-P | Folder structure | Every application folder present at the same path |
+| 3 | IO Bus | Module model names | Module type before = after |
+| 4 | IO Bus | IO module slot assignment | `ModuleID` / slot of every module |
+| 5 | IO Bus | Point configuration | Every configured setting of every IO point (channel, ranges, units, description…); forced points listed |
+| 6 | IO Bus | IO bus bindings | Every binding to or from an IO point kept and pointing at the same source |
+| 7 | Alarms | Count and configuration | Every alarm present; every setting compared; disabled alarms listed |
+| 8 | Program | Programs and bindings | Function block files byte for byte, script code line by line (including b3 controller scripts), every program binding |
+| 9 | Program | Simulate programs | Reported as **Site test**: it cannot be proven from a backup |
+| 10 | Internal Variables | Type and folder structure | Every variable present at the same path with the same type |
+| 11 | Internal Variables | Properly bound | Bindings kept, none unresolved, newly forced values, variables without any binding |
+| 12 | Trend Log | Count and configuration | Trend logs and charts present, settings compared, disabled logs listed |
+| 13–17 | Modbus | Interface, IP/port, registers/bitmask/gain/unit, device IDs, bindings | Property and binding comparison of Modbus objects; **N/A** when the server has no Modbus |
+| 18 | Others | Binding diagnostics | Lost bindings, bindings to objects that do not exist, references to other servers when the server left its Enterprise Server |
+
+Additional checks (graphics, BACnet interface, entered setpoints, engineering added after the upgrade) are listed under the check list.
 
 ### Severities
 
 | Severity | Meaning |
 |---|---|
-| **Critical** | Lost in the upgrade: object, program or binding missing. |
-| **High** | Configuration value, program code or binding source differs, or a value is now forced. |
-| **Medium** | Stored setpoint/value, description or object type differs. |
-| **Low** | Minor, pre-existing, or runtime state. |
-| **Info** | Expected change (new property in the new version, hardware identity, timestamps). |
+| **Critical** | Lost in the upgrade: object, program or binding missing |
+| **High** | Configuration value, program code or binding source differs, or a value is newly forced |
+| **Medium** | Stored setpoint, description or type differs |
+| **Low** | Minor, pre-existing, or a value a program calculates at runtime |
+| **Info** | Expected: new property in the new version, live value written by a binding, hardware identity, timestamps |
 
-The overall verdict is **PASS** (nothing differs), **REVIEW** (nothing lost, but differences need an engineer's review) or **FAIL** (something was lost).
-
-Objects in the `System` folder legitimately change between versions, so their severities are lowered one level (you can also exclude them). Objects on *other* servers cannot be checked from a single-server backup and are labelled as external.
+The overall verdict is **PASS** (nothing differs), **REVIEW** (nothing lost, differences to review) or **FAIL** (something was lost).
 
 ## Use it
 
 ### Hosted
 
-Open the hosted page, pick the *before* and *after* backups, click **Validate upgrade**, then **Download Excel report**.
+Open the hosted page, choose the *before* and *after* backups, click **Validate upgrade**, review the check list, then **Download Excel report**.
 
-### Offline / on your own PC
+### On your own PC (offline)
 
-ES modules and WebAssembly don't run from `file://`, so serve the folder locally with any static web server:
+ES modules and WebAssembly don't run from `file://`, so serve the folder with the included server (Node 20 or later):
 
 ```powershell
-node tools/serve.mjs
+npm start
 ```
 
-Then open <http://localhost:8080>. (`python -m http.server 8080` works too.)
+Then open <http://localhost:8080>.
 
 ### Command line
 
 ```powershell
 npm install
-node tools/cli.mjs before.xbk after.xbk report.xlsx
+node scripts/cli.mjs before.xbk after.xbk report.xlsx
 ```
 
-Options: `--no-system`, `--no-variables`, `--issues-only`. The exit code is `1` when the verdict is FAIL, so the CLI can be used in scripts.
-
-## Host it yourself
-
-The site is static files only: `index.html`, `assets/`, `src/`, `vendor/`. There's no build step.
-
-**GitHub Pages:** push the repository to GitHub, then go to *Settings → Pages → Build and deployment → Deploy from a branch* and choose `main` / root. The site is published at `https://<user>.github.io/<repo>/`.
-
-Any other static host (Netlify, Cloudflare Pages, IIS, nginx, an intranet share behind a web server) works the same way. Serve `.wasm` as `application/wasm`.
+Options: `--no-system`, `--no-variables`, `--issues-only`. The exit code is `1` when the verdict is FAIL.
 
 ## Development
 
 ```powershell
-npm install        # dev copies of sql.js, JSZip, ExcelJS
-npm run vendor     # refresh vendor/ from node_modules
-npm test           # engine tests on synthetic backups
+npm install        # dev tools and the libraries used by the CLI and tests
+npm run check      # lint + format check + tests (the same as CI)
+npm start          # local server on http://localhost:8080
+npm run vendor     # refresh vendor/ after upgrading sql.js, JSZip or ExcelJS
 ```
 
 | Path | Purpose |
 |---|---|
-| `src/xbk.js` | Opens `.xbk` archives (ZIP) and the embedded SQLite configuration database |
-| `src/model.js` | Builds the object tree, effective property values, bindings and program content |
-| `src/compare.js` | Matching and comparison rules, severities, verdict |
-| `src/report.js` | Excel workbook |
-| `src/app.js` | Browser UI |
-| `tools/cli.mjs` | Command line |
-| `test/` | Tests. Fixtures are generated in code, so **no real backups are committed** |
+| `index.html` | App shell (header, tool band, footer) |
+| `src/shell/` | Router and the tool registry (`registry.js`) |
+| `src/core/` | Shared by every tool: `.xbk` reading, the object model, Excel styling, DOM helpers, icons |
+| `src/tools/upgrade-validator/` | The Upgrade Validator: comparison, check list, points roll-up, report, screen |
+| `assets/css/` | Design tokens, base styles, shared components, shell, one stylesheet per tool |
+| `assets/brand/` | Logo and icons |
+| `scripts/` | CLI, local server, Node wiring, vendoring |
+| `test/` | Tests on synthetic backups generated in code (**no real backups are committed**) |
+| `docs/` | Architecture, adding a tool, design system |
 
-**Never commit real backups.** They contain site names, user accounts and encrypted credentials. `.gitignore` excludes `*.xbk`, `*.db` and `*.xlsx`.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ADDING-A-TOOL.md](docs/ADDING-A-TOOL.md) and [docs/DESIGN.md](docs/DESIGN.md).
 
-## How it works
+**Never commit real backups or reports.** They contain site names, user accounts and encrypted credentials. `.gitignore` excludes `*.xbk`, `*.db`, `*.xlsx`, `reports/` and `.local-test/`.
 
-An `.xbk` backup is a ZIP archive. `Configuration/configuration.db` inside it is a SQLite database containing the object tree (`ObjectInstance`), configured values (`PropertyInstance`, `ConfiguredVariableValue`, `ForcedVariables`), type definitions with defaults (`ObjectType`, `Property`) and bindings (`BindingEntry`). Program and graphic content lives under `UDT/`. During the upgrade, private program types (`private.C…`) are re-hosted as shared UDTs (`udt.….…`). The validator recognises this as an expected migration and compares the content instead of the type name.
+## Hosting
+
+The site is static files: `index.html`, `assets/`, `src/`, `vendor/`. There is no build step. Any static host works (GitHub Pages, IIS, nginx, an intranet web server). Serve `.wasm` as `application/wasm`.
 
 ## Limitations
 
-- Compares what is stored in the backups. It does not read live values from the controller, so runtime values naturally differ between backups taken at different times.
-- Checked against SmartStruxure 1.9 and EBO 7.1 backups of an AS-P. Other versions and server types use the same database layout but may report version-specific properties as added or removed.
-- Trend/event history databases are not compared.
+- Compares what is stored in the backups. Live values are not read from the controller, so runtime values differ between backups taken at different times; values written by a binding are reported as live values.
+- Program behaviour (check list item 9) must be tested on site.
+- Objects on other servers cannot be checked from a single-server backup; they are listed as external references.
+- Checked against SmartStruxure 1.9 and EBO 7.1 backups of AS-P / AS-P-3 servers.
+- Trend and event history databases are not compared.
 
 ## Disclaimer
 
-Independent engineering tool. Not affiliated with or endorsed by Schneider Electric. SmartStruxure, EcoStruxure and Building Operation are trademarks of their respective owner. Always confirm results on the live system before signing off an upgrade.
+Independent engineering tools. Not affiliated with or endorsed by Schneider Electric. SmartStruxure, EcoStruxure and Building Operation are trademarks of their respective owner. Always confirm results on the live system before signing off an upgrade.
 
 ## License
 

@@ -1,0 +1,217 @@
+/* App shell: header with brand and tool navigation, tool band, footer. */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.app-header-inner {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 0 var(--s-6);
+  height: 4rem;
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  text-decoration: none;
+  color: var(--ink-900);
+}
+.brand img {
+  height: 1.75rem;
+  width: auto;
+}
+.brand-suite {
+  padding-left: var(--s-3);
+  border-left: 1px solid var(--line);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  color: var(--ink-500);
+}
+.app-nav {
+  display: flex;
+  gap: var(--s-1);
+  height: 100%;
+}
+.app-nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-3);
+  color: var(--ink-700);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+.app-nav a:hover {
+  color: var(--ink-900);
+  background: var(--brand-50);
+}
+.app-nav a[aria-current="page"] {
+  color: var(--brand-700);
+}
+.app-nav a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: 0;
+  height: 3px;
+  background: var(--brand-500);
+  border-radius: 3px 3px 0 0;
+}
+.app-header .privacy {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--ink-500);
+  font-size: var(--text-sm);
+}
+.app-header .privacy .icon {
+  color: var(--brand-500);
+}
+
+/* Tool band: the brand colour carries the shell. Only large type sits on it. */
+.tool-band {
+  background: var(--brand-500);
+  color: #fff;
+}
+.tool-band-inner {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--s-5) var(--s-6);
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: 5.25rem;
+}
+.tool-band h1 {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.tool-band .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--brand-800);
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+.tool-band .chip + .chip {
+  margin-left: calc(var(--s-2) * -1);
+}
+.tool-band .grow {
+  flex: 1;
+}
+
+.app-main {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--s-6);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-6);
+}
+.lede {
+  max-width: 72ch;
+  color: var(--ink-700);
+}
+
+.app-footer {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--s-6);
+  display: grid;
+  gap: var(--s-2);
+  color: var(--ink-500);
+  font-size: var(--text-sm);
+  border-top: 1px solid var(--line);
+}
+.app-footer p {
+  max-width: 110ch;
+}
+
+/* Tool directory */
+.tool-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.tool-list li + li {
+  border-top: 1px solid var(--line);
+}
+.tool-list a {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr auto;
+  gap: var(--s-4);
+  align-items: center;
+  padding: var(--s-4) var(--s-5);
+  text-decoration: none;
+  color: inherit;
+}
+.tool-list a:hover {
+  background: var(--brand-50);
+}
+.tool-list .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--brand-500);
+}
+.tool-list strong {
+  display: block;
+  font-size: var(--text-md);
+}
+.tool-list span {
+  color: var(--ink-500);
+  font-size: var(--text-sm);
+}
+.tool-list .go {
+  color: var(--brand-700);
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.not-found {
+  padding: var(--s-10) 0;
+  display: grid;
+  gap: var(--s-3);
+  justify-items: start;
+}
+
+@media (max-width: 860px) {
+  .app-header-inner {
+    padding: 0 var(--s-4);
+    gap: var(--s-3);
+  }
+  .brand-suite,
+  .app-header .privacy span {
+    display: none;
+  }
+  .tool-band-inner,
+  .app-main,
+  .app-footer {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
+  .tool-band-inner {
+    flex-wrap: wrap;
+  }
+  .tool-band h1 {
+    font-size: var(--text-xl);
+  }
+}

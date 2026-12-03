@@ -40,19 +40,29 @@ export async function makeBackup(env, v) {
   db.run("insert into Unit values (1,1,'NoUnit','NoUnit','',1,2,1),(1,6,'A','A','',1,2,1),(3,26,'kPa','kPa','',1,2,1)");
   db.run("insert into PropertyType(Id,Name,Base,EnumType) values (1,'io.pt.InputChannelEnum','system.pt.Int8',1)");
   db.run("insert into EnumItem(PropertyTypeId,Value,Name) values (1,1,'In1'),(1,2,'In2')");
-  const kPa = 26 * 65536 + 3, mA = (0xfd << 24 | 6 << 16 | 1) | 0;
-  db.run(`insert into Property(ObjectTypeId,PropertyClass,Name,DisplayName,TypeName,UnitId,InitValue,InitValueDataType,IsInitValueNull,IsVRTInitValueNull) values
+  const kPa = 26 * 65536 + 3,
+    mA = (0xfd << 24) | (6 << 16) | 1 | 0;
+  db.run(
+    `insert into Property(ObjectTypeId,PropertyClass,Name,DisplayName,TypeName,UnitId,InitValue,InitValueDataType,IsInitValueNull,IsVRTInitValueNull) values
     (3,0,'EngTopOfScale','Engineering scale top','system.pt.Float',?, '0',4,0,1),
     (3,0,'ElecTopOfScale','Electrical scale top','system.pt.Float',?, '20',4,0,1),
     (3,0,'InputChannelNumber','Channel','io.pt.InputChannelEnum',65537,'1',2,0,1),
     (5,6,'Value','Value','system.pt.Double',65537,null,0,1,1),
     (8,0,'File','File','system.pt.String',65537,null,6,1,1),
-    (8,6,'Input1','Input1','system.pt.Float',65537,null,0,1,1)`, [kPa, mA]);
+    (8,6,'Input1','Input1','system.pt.Float',65537,null,0,1,1)`,
+    [kPa, mA],
+  );
 
   let id = 0;
-  const obj = (parent, type, name, descr = "") => { db.run("insert into ObjectInstance(Id,ParentId,TypeName,NAME,DESCR) values (?,?,?,?,?)", [++id, parent, type, name, descr]); return id; };
+  const obj = (parent, type, name, descr = "") => {
+    db.run("insert into ObjectInstance(Id,ParentId,TypeName,NAME,DESCR) values (?,?,?,?,?)", [++id, parent, type, name, descr]);
+    return id;
+  };
   const prop = (oid, name, cls, tn, unit, dt, iv, rv, sv) => {
-    db.run("insert into PropertyInstance(ObjectInstanceId,Name,PropertyClass,TypeName,UnitId,DataType,IntValue,RealValue,StringValue,NullIs) values (?,?,?,?,?,?,?,?,?,0)", [oid, name, cls, tn, unit, dt, iv, rv, sv]);
+    db.run(
+      "insert into PropertyInstance(ObjectInstanceId,Name,PropertyClass,TypeName,UnitId,DataType,IntValue,RealValue,StringValue,NullIs) values (?,?,?,?,?,?,?,?,?,0)",
+      [oid, name, cls, tn, unit, dt, iv, rv, sv],
+    );
     return db.exec("select last_insert_rowid()")[0].values[0][0];
   };
   const root = obj(0, "server.AS-P", "~", "Test server");
@@ -68,7 +78,13 @@ export async function makeBackup(env, v) {
   if (!v.dropTrend) obj(app, "server.point.AV", "Trend helper", "Only in old");
   const prog = obj(app, udtType, "Control");
   const progIn = prop(prog, "Input1", 6, "system.pt.Float", 65537, 0, null, null, null);
-  if (v.binding) db.run("insert into BindingEntry(SubjectId,SubjectPropertyId,TargetId,TargetProperty,Disabled) values (?,?,?,?,0)", [prog, progIn, pt, "Value"]);
+  if (v.binding)
+    db.run("insert into BindingEntry(SubjectId,SubjectPropertyId,TargetId,TargetProperty,Disabled) values (?,?,?,?,0)", [
+      prog,
+      progIn,
+      pt,
+      "Value",
+    ]);
   void spValue;
 
   const zip = new env.JSZip();
@@ -79,10 +95,16 @@ export async function makeBackup(env, v) {
   zip.file("Configuration/configuration.db", db.export());
   const code = Buffer.from(v.script).toString("base64");
   const pe = `<PEObject Version="1"><Code Version="1">${code}</Code></PEObject>`
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
   const stem = udtType.split(".").pop();
   const folder = udtType.startsWith("private.") ? "UDT/pr/private/" : "UDT/pu/udt/x/";
-  zip.file(`${folder}${stem}.xml`, `<ObjectType Name="${udtType}" Base="script.Program"><Parameter Name="File"><InitValue Value="${pe}"/></Parameter></ObjectType>`);
+  zip.file(
+    `${folder}${stem}.xml`,
+    `<ObjectType Name="${udtType}" Base="script.Program"><Parameter Name="File"><InitValue Value="${pe}"/></Parameter></ObjectType>`,
+  );
   db.close();
   return zip.generateAsync({ type: "uint8array" });
 }

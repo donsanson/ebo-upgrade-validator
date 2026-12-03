@@ -1,0 +1,6 @@
+vendor/
+node_modules/
+reports/
+.local-test/
+package-lock.json
+*.md

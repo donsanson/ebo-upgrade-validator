@@ -1,0 +1,94 @@
+/* Design tokens. Every colour, size and duration used by the suite lives here.
+   Brand: green #169E49 on white. Text on green uses --brand-700 or larger
+   type so it keeps WCAG AA contrast. */
+:root {
+  /* brand */
+  --brand-50: #eef8f1;
+  --brand-100: #d7efdf;
+  --brand-200: #b2dfc2;
+  --brand-500: #169e49; /* the brand colour: logo, band, accents, large type */
+  --brand-700: #0e7f39; /* buttons, links, small text on white (5.1:1) */
+  --brand-800: #0b6a2f; /* hover / pressed */
+  --brand-900: #07461f;
+
+  /* neutrals, tinted toward the brand hue */
+  --ink-900: #132019;
+  --ink-700: #2f3d35;
+  --ink-500: #56645b; /* secondary text, 6.0:1 on white */
+  --ink-400: #7a877f; /* placeholders on white only for large hints */
+  --line: #d9e2dc;
+  --line-strong: #bccac1;
+  --canvas: #f4f7f5;
+  --surface: #ffffff;
+  --surface-sunken: #f8faf9;
+
+  /* states */
+  --ok-fg: #0f6b33;
+  --ok-bg: #e3f4e9;
+  --ok-line: #9fd5b2;
+  --nok-fg: #a3261b;
+  --nok-bg: #fdecea;
+  --nok-line: #f1b3ac;
+  --site-fg: #7c5300;
+  --site-bg: #fff4d6;
+  --site-line: #ecd08a;
+  --na-fg: #4c5751;
+  --na-bg: #eef1ef;
+  --na-line: #cfd7d2;
+  --info-fg: #1d5ba3;
+  --info-bg: #e8f1fb;
+  --info-line: #b5cfee;
+
+  /* severity (findings) */
+  --sev-critical: #b42318;
+  --sev-high-bg: #fbe0dd;
+  --sev-high-fg: #8f1d14;
+  --sev-medium-bg: #ffecc7;
+  --sev-medium-fg: #7a4b00;
+  --sev-low-bg: #fff6d6;
+  --sev-low-fg: #6b5400;
+  --sev-info-bg: var(--info-bg);
+  --sev-info-fg: var(--info-fg);
+  --sev-ok-bg: var(--ok-bg);
+  --sev-ok-fg: var(--ok-fg);
+
+  /* before / after columns */
+  --before-fg: #46525d;
+  --before-bg: #f1f3f6;
+  --after-fg: var(--brand-800);
+  --after-bg: #eef8f1;
+
+  /* type: one family, fixed rem scale (ratio ~1.2) */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  /* space (4px grid) */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.25rem;
+  --s-6: 1.5rem;
+  --s-8: 2rem;
+  --s-10: 2.5rem;
+  --s-12: 3rem;
+
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --shadow-1: 0 1px 2px rgb(19 32 25 / 0.06), 0 1px 1px rgb(19 32 25 / 0.04);
+  --shadow-2: 0 8px 24px rgb(19 32 25 / 0.12), 0 2px 6px rgb(19 32 25 / 0.08);
+  --focus: 0 0 0 3px rgb(22 158 73 / 0.35);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+
+  --content-max: 1440px;
+}
